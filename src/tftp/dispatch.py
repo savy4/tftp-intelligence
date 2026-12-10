@@ -150,7 +150,9 @@ def dispatch(
         except Exception as exc:  # isolate each source's failure
             conn.rollback()
             msg = f"{type(exc).__name__}: {exc}"
-            log.warning("source.failed", extra={"source": source["key"], "error": msg})
+            log.warning(
+                f"source.failed {source['key']}", extra={"source": source["key"], "error": msg}
+            )
             _finish_run(conn, run_id, "failed", error=msg)
             leases.release_failure(conn, source["id"], owner, msg)
             summary.failed += 1

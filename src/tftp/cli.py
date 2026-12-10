@@ -250,6 +250,7 @@ def run_cmd() -> None:
     from tftp.adapters.base import utcnow
     from tftp.dispatch import dispatch
     from tftp.health import build_report, maybe_send_daily_report, record_run
+    from tftp.outbox import mode
     from tftp.pipeline import process
 
     settings = _settings()
@@ -287,7 +288,8 @@ def run_cmd() -> None:
     )
     if processed is not None:
         _echo_process(processed)
-    typer.echo(delivered + (" health_report=sent" if reported else ""))
+    report_state = "sent" if mode(settings) == "live" else "previewed"
+    typer.echo(delivered + (f" health_report={report_state}" if reported else ""))
 
 
 @app.command("process")
