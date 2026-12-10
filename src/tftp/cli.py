@@ -252,6 +252,7 @@ def run_cmd() -> None:
     from tftp.health import build_report, maybe_send_daily_report, record_run
     from tftp.outbox import mode
     from tftp.pipeline import process
+    from tftp.retention import purge_x_content
 
     settings = _settings()
     log = logging.getLogger("tftp.run")
@@ -263,6 +264,7 @@ def run_cmd() -> None:
         processed = None if summary.stopped_for_time else process(conn, settings)
         delivered = _run_outbox(conn, settings)
         now = utcnow()
+        purged = purge_x_content(conn, now, settings.x_retention_days)
         record_run(
             conn,
             now,
@@ -290,6 +292,8 @@ def run_cmd() -> None:
         _echo_process(processed)
     report_state = "sent" if mode(settings) == "live" else "previewed"
     typer.echo(delivered + (f" health_report={report_state}" if reported else ""))
+    if purged:
+        typer.echo(f"Purged text of {purged} X posts older than {settings.x_retention_days} days")
 
 
 @app.command("process")

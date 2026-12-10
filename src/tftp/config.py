@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     x_api_bearer_token: SecretStr | None = None
     x_timeline_bootstrap_max_posts: int = Field(default=10, ge=1, le=100)
     x_include_reposts: bool = False
+    x_retention_days: int = Field(default=10, ge=1, le=30)
     x_include_replies: bool = True
     x_include_quotes: bool = True
     x_search_max_results: int = Field(default=10, ge=10, le=100)
