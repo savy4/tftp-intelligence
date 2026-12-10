@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -46,18 +47,22 @@ class Settings(BaseSettings):
     x_price_post_read: Decimal | None = None
     x_price_user_read: Decimal | None = None
 
-    # OpenAI (model names are configuration, never code)
-    openai_api_key: SecretStr | None = None
-    openai_screen_model: str | None = None
-    openai_analysis_model: str | None = None
-    openai_web_search_daily_call_cap: int = Field(default=10, ge=0)
-    openai_max_output_tokens: int = Field(default=1200, ge=100, le=8000)
-    # USD per 1M tokens and per web search call; verify on OpenAI's pricing page.
-    openai_screen_input_per_m: Decimal | None = None
-    openai_screen_output_per_m: Decimal | None = None
-    openai_analysis_input_per_m: Decimal | None = None
-    openai_analysis_output_per_m: Decimal | None = None
-    openai_web_search_per_call: Decimal | None = None
+    # Anthropic Claude (model names and prices are configuration, never code)
+    anthropic_api_key: SecretStr | None = None
+    anthropic_screen_model: str | None = None
+    anthropic_analysis_model: str | None = None
+    anthropic_screen_effort: Literal["low", "medium", "high"] = "low"
+    anthropic_analysis_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    anthropic_max_output_tokens: int = Field(default=8000, ge=1000, le=64000)
+    anthropic_refusal_fallback: bool = True
+    anthropic_web_search_daily_call_cap: int = Field(default=10, ge=0)
+    anthropic_web_search_max_uses: int = Field(default=3, ge=1, le=10)
+    # USD per 1M tokens and per web search; verify on Anthropic's pricing page.
+    anthropic_screen_input_per_m: Decimal | None = None
+    anthropic_screen_output_per_m: Decimal | None = None
+    anthropic_analysis_input_per_m: Decimal | None = None
+    anthropic_analysis_output_per_m: Decimal | None = None
+    anthropic_web_search_per_call: Decimal | None = None
     process_batch_size: int = Field(default=50, ge=1, le=500)
 
     # Telegram
@@ -74,8 +79,8 @@ class Settings(BaseSettings):
     # Budgets (USD)
     budget_x_daily: Decimal = Decimal("1.00")
     budget_x_monthly: Decimal = Decimal("30.00")
-    budget_openai_daily: Decimal = Decimal("1.00")
-    budget_openai_monthly: Decimal = Decimal("20.00")
+    budget_anthropic_daily: Decimal = Decimal("1.00")
+    budget_anthropic_monthly: Decimal = Decimal("20.00")
 
     # Schedules (minutes)
     interval_rapid_min: int = Field(default=15, ge=5)
@@ -114,12 +119,23 @@ class Settings(BaseSettings):
         if self.paid_search_enabled and not self.ai_analysis_enabled:
             out.append("PAID_SEARCH_ENABLED requires AI_ANALYSIS_ENABLED")
         if self.ai_analysis_enabled:
-            if not self.openai_api_key:
-                out.append("AI_ANALYSIS_ENABLED requires OPENAI_API_KEY")
-            if not (self.openai_screen_model and self.openai_analysis_model):
+            if not self.anthropic_api_key:
+                out.append("AI_ANALYSIS_ENABLED requires ANTHROPIC_API_KEY")
+            if not (self.anthropic_screen_model and self.anthropic_analysis_model):
                 out.append(
-                    "AI_ANALYSIS_ENABLED requires OPENAI_SCREEN_MODEL and OPENAI_ANALYSIS_MODEL"
+                    "AI_ANALYSIS_ENABLED requires ANTHROPIC_SCREEN_MODEL and "
+                    "ANTHROPIC_ANALYSIS_MODEL"
                 )
+            prices = (
+                self.anthropic_screen_input_per_m,
+                self.anthropic_screen_output_per_m,
+                self.anthropic_analysis_input_per_m,
+                self.anthropic_analysis_output_per_m,
+            )
+            if any(p is None for p in prices):
+                out.append("AI_ANALYSIS_ENABLED requires the four ANTHROPIC_*_PER_M prices")
+        if self.paid_search_enabled and self.anthropic_web_search_per_call is None:
+            out.append("PAID_SEARCH_ENABLED requires ANTHROPIC_WEB_SEARCH_PER_CALL")
         if self.notifications_enabled and not self.dry_run:
             if not self.telegram_bot_token:
                 out.append("live notifications require TELEGRAM_BOT_TOKEN")
@@ -139,7 +155,7 @@ class Settings(BaseSettings):
         if self.x_api_enabled:
             out.append("X API calls are enabled (paid)")
         if self.paid_search_enabled:
-            out.append("OpenAI web search is enabled (paid)")
+            out.append("Claude web search is enabled (paid)")
         return out
 
     def secret_values(self) -> list[str]:

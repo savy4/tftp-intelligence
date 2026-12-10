@@ -5,10 +5,9 @@ from __future__ import annotations
 import json
 from decimal import Decimal
 
-import httpx
 import pytest
 
-from tests.helpers import AI_ENV, install, settings_with
+from tests.helpers import AI_ENV, claude_message, install_claude, settings_with
 from tftp import ai, budget
 
 pytestmark = pytest.mark.db
@@ -53,45 +52,40 @@ def assessment(**over) -> dict:
     return data
 
 
-def response(payload, *, status="completed", tokens=(1000, 200), extra_output=None) -> dict:
-    text = payload if isinstance(payload, str) else json.dumps(payload)
-    output = [
-        *(extra_output or []),
-        {"type": "message", "content": [{"type": "output_text", "text": text}]},
-    ]
-    return {
-        "status": status,
-        "output": output,
-        "usage": {"input_tokens": tokens[0], "output_tokens": tokens[1]},
-    }
-
-
-def _route(mock, body, status=200):
-    mock.add(ai.RESPONSES_URL, lambda r: httpx.Response(status, content=json.dumps(body).encode()))
-
-
 @pytest.fixture
 def s(monkeypatch):
     return settings_with(monkeypatch, **AI_ENV)
 
 
+def _always(body, status=200):
+    return lambda request: (status, body)
+
+
 def test_assess_valid_output_and_cost(conn, monkeypatch, s):
-    mock = install(monkeypatch)
-    _route(mock, response(assessment()))
+    mock = install_claude(monkeypatch, _always(claude_message(assessment())))
     va = ai.assess(conn, s, EVIDENCE, context="test")
     assert va.dropped == []
     assert va.assessment.scores.evidence == 15
-    # 1000 in * $2/M + 200 out * $10/M
-    assert va.cost == Decimal("0.004")
-    assert budget.spent(conn, "openai")[0] == Decimal("0.004")
-    sent = json.loads(mock.calls[0].content)
+    # 1000 in * $4/M + 200 out * $20/M
+    assert va.cost == Decimal("0.008")
+    assert budget.spent(conn, "anthropic")[0] == Decimal("0.008")
+    sent = mock.requests[0]
     assert sent["model"] == "analysis-model"
-    assert sent["store"] is False
-    assert sent["text"]["format"]["strict"] is True
+    assert sent["output_config"]["effort"] == "medium"
+    assert sent["output_config"]["format"]["type"] == "json_schema"
+    assert sent["fallbacks"] == "default"  # server-side refusal fallback on by default
+    assert "server-side-fallback" in mock.headers[0]["anthropic-beta"]
     assert "tools" not in sent  # paid web search off
-    assert '<evidence id="E1"' in sent["input"]
-    assert "untrusted" in sent["instructions"]
-    assert mock.calls[0].headers["authorization"] == "Bearer sk-test-abcdefghijklmnop"
+    assert '<evidence id="E1"' in sent["messages"][0]["content"]
+    assert "untrusted" in sent["system"]
+    assert "sk-ant-test-abcdefghijklmnop" in mock.headers[0]["authorization"]
+
+
+def test_fallback_can_be_turned_off(conn, monkeypatch):
+    s = settings_with(monkeypatch, **AI_ENV, anthropic_refusal_fallback="false")
+    mock = install_claude(monkeypatch, _always(claude_message(assessment())))
+    ai.assess(conn, s, EVIDENCE, context="test")
+    assert "fallbacks" not in mock.requests[0]
 
 
 def test_strict_schema_requires_every_key():
@@ -100,10 +94,10 @@ def test_strict_schema_requires_every_key():
     assert set(schema["required"]) == set(schema["properties"])
     quote = schema["$defs"]["Quote"]
     assert quote["additionalProperties"] is False
+    assert "maxLength" not in json.dumps(schema)
 
 
 def test_hallucinated_evidence_and_quotes_dropped(conn, monkeypatch, s):
-    mock = install(monkeypatch)
     bad = assessment(
         evidence_ids=["E1", "E7"],
         supporting_quotes=[
@@ -111,7 +105,7 @@ def test_hallucinated_evidence_and_quotes_dropped(conn, monkeypatch, s):
             {"evidence_id": "E1", "quote": "the mayor called it a game changer"},
         ],
     )
-    _route(mock, response(bad))
+    install_claude(monkeypatch, _always(claude_message(bad)))
     va = ai.assess(conn, s, EVIDENCE, context="test")
     assert va.assessment.evidence_ids == ["E1"]
     assert len(va.assessment.supporting_quotes) == 1
@@ -131,15 +125,14 @@ def test_curly_quotes_still_verify():
 @pytest.mark.parametrize(
     "body",
     [
-        response("not json at all"),
-        response({**assessment(), "extra_field": 1}),
-        response(assessment(scores={"relevance": 99})),
-        response(assessment(development_status="rumoured")),
+        claude_message("not json at all"),
+        claude_message({**assessment(), "extra_field": 1}),
+        claude_message(assessment(scores={"relevance": 99})),
+        claude_message(assessment(development_status="rumoured")),
     ],
 )
 def test_malformed_output_rejected_but_cost_recorded(conn, monkeypatch, s, body):
-    mock = install(monkeypatch)
-    _route(mock, body)
+    install_claude(monkeypatch, _always(body))
     with pytest.raises(ai.AIError):
         ai.assess(conn, s, EVIDENCE, context="test")
     row = conn.execute("SELECT status, estimated_cost_usd FROM provider_usage").fetchone()
@@ -147,47 +140,44 @@ def test_malformed_output_rejected_but_cost_recorded(conn, monkeypatch, s, body)
 
 
 def test_refusal(conn, monkeypatch, s):
-    mock = install(monkeypatch)
-    body = {
-        "status": "completed",
-        "output": [{"type": "message", "content": [{"type": "refusal", "refusal": "No."}]}],
-        "usage": {"input_tokens": 10, "output_tokens": 2},
-    }
-    _route(mock, body)
-    with pytest.raises(ai.AIError, match="refused"):
+    install_claude(monkeypatch, _always(claude_message("", stop_reason="refusal")))
+    with pytest.raises(ai.AIError, match="declined"):
         ai.screen(conn, s, EVIDENCE)
 
 
-def test_incomplete_output(conn, monkeypatch, s):
-    mock = install(monkeypatch)
-    _route(mock, response("{", status="incomplete"))
+def test_token_limit(conn, monkeypatch, s):
+    install_claude(monkeypatch, _always(claude_message("{", stop_reason="max_tokens")))
     with pytest.raises(ai.AIError, match="incomplete"):
         ai.assess(conn, s, EVIDENCE, context="test")
 
 
 def test_http_error_releases_reservation(conn, monkeypatch, s):
-    mock = install(monkeypatch)
-    _route(mock, {"error": {"message": "bad key"}}, status=401)
-    with pytest.raises(ai.AIError, match="401"):
+    err = {"type": "error", "error": {"type": "authentication_error", "message": "bad key"}}
+    install_claude(monkeypatch, _always(err, status=401))
+    with pytest.raises(ai.AIError, match="401") as exc:
         ai.screen(conn, s, EVIDENCE)
-    assert budget.spent(conn, "openai")[0] == 0
+    assert "sk-ant" not in str(exc.value)
+    assert budget.spent(conn, "anthropic")[0] == 0
     assert conn.execute("SELECT status FROM provider_usage").fetchone()["status"] == "released"
 
 
 def test_budget_exhausted_makes_no_request(conn, monkeypatch):
-    s = settings_with(monkeypatch, **AI_ENV, budget_openai_daily="0.0001")
-    mock = install(monkeypatch)
+    s = settings_with(monkeypatch, **AI_ENV, budget_anthropic_daily="0.0001")
+    mock = install_claude(monkeypatch, _always(claude_message(assessment())))
     with pytest.raises(budget.BudgetExceededError):
         ai.assess(conn, s, EVIDENCE, context="test")
-    assert mock.calls == []
+    assert mock.requests == []
 
 
-def test_screen_uses_screen_model(conn, monkeypatch, s):
-    mock = install(monkeypatch)
-    _route(mock, response({"relevant": True, "reason": "Flock contract"}))
+def test_screen_uses_screen_model_low_effort_no_fallback(conn, monkeypatch, s):
+    body = claude_message({"relevant": True, "reason": "Flock contract"}, model="screen-model")
+    mock = install_claude(monkeypatch, _always(body))
     out = ai.screen(conn, s, EVIDENCE)
     assert out.relevant is True
-    assert json.loads(mock.calls[0].content)["model"] == "screen-model"
+    sent = mock.requests[0]
+    assert sent["model"] == "screen-model"
+    assert sent["output_config"]["effort"] == "low"
+    assert "fallbacks" not in sent
 
 
 def test_web_search_only_when_enabled_and_under_cap(conn, monkeypatch):
@@ -195,15 +185,18 @@ def test_web_search_only_when_enabled_and_under_cap(conn, monkeypatch):
         monkeypatch,
         **AI_ENV,
         paid_search_enabled="true",
-        openai_web_search_per_call="0.01",
-        openai_web_search_daily_call_cap="4",
+        anthropic_web_search_per_call="0.01",
+        anthropic_web_search_daily_call_cap="4",
+        anthropic_web_search_max_uses="2",
     )
-    mock = install(monkeypatch)
-    search_call = [{"type": "web_search_call", "status": "completed"}]
-    _route(mock, response(assessment(), extra_output=search_call + search_call))
+    mock = install_claude(monkeypatch, _always(claude_message(assessment(), searches=2)))
     va = ai.assess(conn, s, EVIDENCE, context="test", allow_web_search=True)
-    assert json.loads(mock.calls[0].content)["tools"] == [{"type": "web_search"}]
-    assert va.cost == Decimal("0.024")  # 0.004 tokens + 2 searches
-    # 2 searches used today; 2 + 3 reserved > cap 4, so the next call goes without search
+    tool = mock.requests[0]["tools"][0]
+    assert tool["type"] == ai.WEB_SEARCH_TOOL and tool["max_uses"] == 2
+    assert va.cost == Decimal("0.028")  # 0.008 tokens + 2 searches
+    # 2 searches used today; 2 + 2 more would reach the cap of 4, still allowed
     ai.assess(conn, s, EVIDENCE, context="test", allow_web_search=True)
-    assert "tools" not in json.loads(mock.calls[1].content)
+    assert "tools" in mock.requests[1]
+    # now 4 used; another 2 would exceed it
+    ai.assess(conn, s, EVIDENCE, context="test", allow_web_search=True)
+    assert "tools" not in mock.requests[2]

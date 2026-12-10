@@ -6,7 +6,7 @@ It is not a public news digest and never autopublishes. No news means no alert.
 
 ## Status
 
-**Milestone 3 (X and AI) in review.** Adds the official X API adapters (account timelines and capped keyword search), daily/monthly budget caps enforced before every paid call, OpenAI screening and structured assessment with evidence checks, event clustering with follow-up detection, and 100-point scoring with lanes. Everything paid is off by default and covered by mocked tests only; no live X or OpenAI call has been made yet. Telegram delivery comes in Milestone 4.
+**Milestone 3 (X and AI) merged.** Adds the official X API adapters (account timelines and capped keyword search), daily/monthly budget caps enforced before every paid call, Claude screening and structured assessment with evidence checks, event clustering with follow-up detection, and 100-point scoring with lanes. Everything paid is off by default and covered by mocked tests only; no live X or Claude API call has been made yet. Telegram delivery comes in Milestone 4.
 
 - Original brief: [TFTP-Intelligence-Action-Plan.md](TFTP-Intelligence-Action-Plan.md)
 - Reviewed plan, architecture, schema, costs and compliance notes: [docs/implementation-plan.md](docs/implementation-plan.md)
@@ -24,7 +24,7 @@ discover -> normalize -> persist -> freshness/provenance -> dedupe/cluster
 
 ## Stack (planned)
 
-Python 3.12, uv, Pydantic Settings, Typer CLI, httpx, psycopg 3, plain SQL migrations, pytest, Ruff, GitHub Actions. PostgreSQL on Supabase. Railway cron for scheduling. Official X API, OpenAI API, Telegram Bot API, and free government APIs.
+Python 3.12, uv, Pydantic Settings, Typer CLI, httpx, psycopg 3, plain SQL migrations, pytest, Ruff, GitHub Actions. PostgreSQL on Supabase. Railway cron for scheduling. Official X API, Anthropic Claude API, Telegram Bot API, and free government APIs.
 
 ## Safety switches
 
@@ -36,9 +36,9 @@ Everything that costs money or sends messages is off by default. See [.env.examp
 | `NOTIFICATIONS_ENABLED` | `false` | Master switch for Telegram delivery |
 | `X_API_ENABLED` | `false` | Any X API call |
 | `X_KEYWORD_SEARCH_ENABLED` | `false` | X recent search (main X cost risk) |
-| `PAID_SEARCH_ENABLED` | `false` | OpenAI web search |
-| `AI_ANALYSIS_ENABLED` | `false` | Any OpenAI call |
-| `X_CONTENT_TO_AI_ENABLED` | `false` | Sending X post text to OpenAI |
+| `PAID_SEARCH_ENABLED` | `false` | Claude web search |
+| `AI_ANALYSIS_ENABLED` | `false` | Any Claude API call |
+| `X_CONTENT_TO_AI_ENABLED` | `false` | Sending X post text to Claude |
 
 ## Local setup
 

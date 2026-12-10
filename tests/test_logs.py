@@ -26,6 +26,7 @@ def test_pattern_redaction_without_known_secrets():
     url = "https://api.telegram.org/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw/sendMessage"
     assert "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw" not in r(url)
     assert "sk-abcdefghijklmnopqrstuv" not in r("key=sk-abcdefghijklmnopqrstuv")
+    assert "AbCdEfGhIjKlMnOpQrSt" not in r("x-api-key: sk-ant-api03-AbCdEfGhIjKlMnOpQrSt")
 
 
 def test_structured_fields_included():

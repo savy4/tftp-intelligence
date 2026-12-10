@@ -21,10 +21,10 @@ def test_reserve_finalize_and_caps(conn, monkeypatch):
 
 
 def test_open_reservations_count_toward_cap(conn, monkeypatch):
-    s = settings_with(monkeypatch, budget_openai_daily="0.10")
-    budget.reserve(conn, s, "openai", "responses", Decimal("0.06"))  # not yet finalized
+    s = settings_with(monkeypatch, budget_anthropic_daily="0.10")
+    budget.reserve(conn, s, "anthropic", "messages", Decimal("0.06"))  # not yet finalized
     with pytest.raises(budget.BudgetExceededError):
-        budget.reserve(conn, s, "openai", "responses", Decimal("0.06"))
+        budget.reserve(conn, s, "anthropic", "messages", Decimal("0.06"))
 
 
 def test_exhaustion_recorded_once(conn, monkeypatch):

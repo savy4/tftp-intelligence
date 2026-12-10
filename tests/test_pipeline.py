@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from datetime import timedelta
 
-import httpx
 import pytest
 
-from tests.helpers import AI_ENV, NOW, install, settings_with
-from tests.test_ai import assessment, response
-from tftp import ai, events, pipeline
+from tests.helpers import AI_ENV, NOW, claude_message, install, install_claude, settings_with
+from tests.test_ai import assessment
+from tftp import events, pipeline
 from tftp.dates import DateStatus
 from tftp.items import NormalizedItem
 from tftp.screening import default_screener
@@ -44,18 +42,15 @@ def _item(conn, source, ext, title, *, hours_ago=1.0, status=DateStatus.VERIFIED
 
 
 def _ai_mock(monkeypatch, assess_body=None, relevant=True):
-    mock = install(monkeypatch)
+    install(monkeypatch)
 
-    def respond(request):
-        model = json.loads(request.content)["model"]
-        if model == "screen-model":
-            body = response({"relevant": relevant, "reason": "about Flock"}, tokens=(100, 10))
-        else:
-            body = response(assess_body or assessment())
-        return httpx.Response(200, content=json.dumps(body).encode())
+    def respond(body):
+        if body["model"] == "screen-model":
+            verdict = {"relevant": relevant, "reason": "about Flock"}
+            return 200, claude_message(verdict, tokens=(100, 10), model="screen-model")
+        return 200, claude_message(assess_body or assessment())
 
-    mock.add(ai.RESPONSES_URL, respond)
-    return mock
+    return install_claude(monkeypatch, respond)
 
 
 def _assessment_rows(conn):
@@ -67,7 +62,7 @@ def test_off_topic_item_screened_out_without_ai(conn, monkeypatch):
     s = settings_with(monkeypatch, **AI_ENV)
     _item(conn, _source(conn), "1", "City council approves new park benches")
     out = pipeline.process(conn, s, now=NOW)
-    assert out.screened_out == 1 and mock.calls == []
+    assert out.screened_out == 1 and mock.requests == []
     row = conn.execute("SELECT status, reject_reason FROM source_items").fetchone()
     assert row["status"] == "screened_out"
 
@@ -90,7 +85,7 @@ def test_fresh_official_item_with_ai_can_break(conn, monkeypatch):
     s = settings_with(monkeypatch, **AI_ENV)
     _item(conn, _source(conn), "1", "Council approves Flock Safety ALPR contract", hours_ago=0.5)
     out = pipeline.process(conn, s, now=NOW)
-    assert out.assessed_ai == 1 and len(mock.calls) == 2
+    assert out.assessed_ai == 1 and len(mock.requests) == 2
     (row,) = _assessment_rows(conn)
     assert row["lane"] == "breaking"
     assert row["score_freshness"] == 20
@@ -136,7 +131,7 @@ def test_x_content_not_sent_to_ai_without_approval(conn, monkeypatch):
     src = _source(conn, key="x:EFF", source_type="x_account", provenance="commentary")
     _item(conn, src, "1", "New Flock Safety cameras found in city park", hours_ago=0.2)
     out = pipeline.process(conn, s, now=NOW)
-    assert mock.calls == []
+    assert mock.requests == []
     assert out.assessed_deterministic == 1
 
 
@@ -146,7 +141,7 @@ def test_x_content_sent_when_approved(conn, monkeypatch):
     src = _source(conn, key="x:EFF", source_type="x_account", provenance="commentary")
     _item(conn, src, "1", "New Flock Safety cameras found in city park", hours_ago=0.2)
     pipeline.process(conn, s, now=NOW)
-    assert len(mock.calls) == 2
+    assert len(mock.requests) == 2
 
 
 def test_ai_screen_rejects(conn, monkeypatch):
@@ -154,26 +149,27 @@ def test_ai_screen_rejects(conn, monkeypatch):
     s = settings_with(monkeypatch, **AI_ENV)
     _item(conn, _source(conn), "1", "Flock of geese closes surveillance road", hours_ago=0.5)
     out = pipeline.process(conn, s, now=NOW)
-    assert out.screened_out == 1 and len(mock.calls) == 1
+    assert out.screened_out == 1 and len(mock.requests) == 1
     assert _assessment_rows(conn) == []
 
 
 def test_budget_stop_falls_back_for_rest_of_run(conn, monkeypatch):
     mock = _ai_mock(monkeypatch)
-    s = settings_with(monkeypatch, **AI_ENV, budget_openai_daily="0.000001")
+    s = settings_with(monkeypatch, **AI_ENV, budget_anthropic_daily="0.000001")
     src = _source(conn)
     _item(conn, src, "1", "Flock Safety ALPR contract one", hours_ago=0.5)
     _item(conn, src, "2", "Palantir surveillance deal two", hours_ago=0.5)
     out = pipeline.process(conn, s, now=NOW)
     assert out.budget_stopped is True
-    assert out.assessed_deterministic == 2 and mock.calls == []
+    assert out.assessed_deterministic == 2 and mock.requests == []
     keys = [r["key"] for r in conn.execute("SELECT key FROM app_settings")]
-    assert "budget_exhausted:openai:daily" in keys
+    assert "budget_exhausted:anthropic:daily" in keys
 
 
 def test_ai_error_falls_back_and_continues(conn, monkeypatch):
-    mock = install(monkeypatch)
-    mock.add(ai.RESPONSES_URL, lambda r: httpx.Response(500))
+    install(monkeypatch)
+    err = {"type": "error", "error": {"type": "api_error", "message": "boom"}}
+    install_claude(monkeypatch, lambda body: (500, err))
     s = settings_with(monkeypatch, **AI_ENV)
     _item(conn, _source(conn), "1", "Flock Safety ALPR contract", hours_ago=0.5)
     out = pipeline.process(conn, s, now=NOW)

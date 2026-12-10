@@ -230,11 +230,11 @@ def usage_cmd() -> None:
 
     settings = _settings()
     with db.connect(settings.require_database_url()) as conn:
-        for provider in ("x", "openai"):
+        for provider in ("x", "anthropic"):
             today, month = budget.spent(conn, provider)
             caps = budget.caps_for(provider, settings)
             typer.echo(
-                f"{provider:<7} today ${today:.4f} / ${caps.daily:.2f}   "
+                f"{provider:<9} today ${today:.4f} / ${caps.daily:.2f}   "
                 f"month ${month:.4f} / ${caps.monthly:.2f}"
             )
 

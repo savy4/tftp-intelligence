@@ -1,8 +1,8 @@
-"""OpenAI screening and structured editorial assessment.
+"""Claude screening and structured editorial assessment (Anthropic Messages API).
 
-- Model names and prices come from configuration.
-- Source content is wrapped as untrusted data; the instructions say so, and the
-  output is validated against a strict schema regardless.
+- Model names, effort levels and prices come from configuration.
+- Source content is wrapped as untrusted data; the system prompt says so, and the
+  output is constrained by a JSON schema and validated again here regardless.
 - Every evidence ID and quote in the output must exist in what we sent; invented
   references are dropped and recorded as limitations.
 - Budget is reserved before each call and finalized from the reported usage.
@@ -16,24 +16,34 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal
 
+import anthropic
 import psycopg
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from tftp import budget
-from tftp.adapters import base
 from tftp.config import Settings
 
 log = logging.getLogger(__name__)
 
-RESPONSES_URL = "https://api.openai.com/v1/responses"
+PROVIDER = "anthropic"
 PROMPT_VERSION = "assess-v1"
 SCREEN_PROMPT_VERSION = "screen-v1"
 MAX_EVIDENCE_CHARS = 6000
-WEB_SEARCH_RESERVE_CALLS = 3
+WEB_SEARCH_TOOL = "web_search_20260318"
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+SCREEN_MAX_TOKENS = 2000
 
 
 class AIError(RuntimeError):
     pass
+
+
+def make_client(settings: Settings) -> anthropic.Anthropic:
+    """The SDK client. Tests replace this with one on a mock transport."""
+    assert settings.anthropic_api_key
+    return anthropic.Anthropic(
+        api_key=settings.anthropic_api_key.get_secret_value(), timeout=120.0, max_retries=1
+    )
 
 
 # --------------------------------------------------------------------------- output models
@@ -88,7 +98,12 @@ class Assessment(_Strict):
 
 
 def _schema(model: type[BaseModel]) -> dict[str, Any]:
-    """Pydantic JSON schema adjusted for OpenAI strict mode (all keys required)."""
+    """Pydantic JSON schema adjusted for structured outputs.
+
+    Every key is required and extra keys are forbidden. Length and range constraints are
+    removed from the schema sent to the API (not all are supported there) and enforced
+    by pydantic validation afterwards instead.
+    """
     schema = model.model_json_schema()
 
     def fix(node: Any) -> None:
@@ -158,93 +173,104 @@ def _attr(value: str) -> str:
     return value.replace('"', "'").replace("<", "").replace(">", "")
 
 
-def _extract_text(data: dict[str, Any]) -> str:
-    if isinstance(data.get("output_text"), str):
-        return data["output_text"]
-    for item in data.get("output") or []:
-        if item.get("type") != "message":
-            continue
-        for content in item.get("content") or []:
-            if content.get("type") == "output_text":
-                return content.get("text", "")
-            if content.get("type") == "refusal":
-                raise AIError(f"model refused: {content.get('refusal', '')[:200]}")
-    raise AIError("no output text in response")
-
-
 def _call(
     conn: psycopg.Connection,
     settings: Settings,
     *,
     model: str,
     input_text: str,
-    schema_name: str,
     schema: dict[str, Any],
     in_price: Decimal,
     out_price: Decimal,
     endpoint: str,
+    effort: str,
+    max_tokens: int,
     web_search: bool = False,
+    fallback: bool = False,
 ) -> CallResult:
-    if not settings.openai_api_key:
-        raise AIError("OPENAI_API_KEY is not set")
+    if not settings.anthropic_api_key:
+        raise AIError("ANTHROPIC_API_KEY is not set")
     est_in = Decimal(len(INSTRUCTIONS) + len(input_text)) / 3  # conservative chars->tokens
-    est = (est_in * in_price + Decimal(settings.openai_max_output_tokens) * out_price) / 1_000_000
-    search_price = settings.openai_web_search_per_call or Decimal("0")
-    if web_search:
-        est += search_price * WEB_SEARCH_RESERVE_CALLS
-    body: dict[str, Any] = {
+    est = (est_in * in_price + Decimal(max_tokens) * out_price) / 1_000_000
+    search_price = settings.anthropic_web_search_per_call or Decimal("0")
+    params: dict[str, Any] = {
         "model": model,
-        "instructions": INSTRUCTIONS,
-        "input": input_text,
-        "max_output_tokens": settings.openai_max_output_tokens,
-        "text": {
-            "format": {"type": "json_schema", "name": schema_name, "schema": schema, "strict": True}
-        },
-        "store": False,
+        "max_tokens": max_tokens,
+        "system": INSTRUCTIONS,
+        "messages": [{"role": "user", "content": input_text}],
+        "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": schema}},
     }
     if web_search:
-        body["tools"] = [{"type": "web_search"}]
-    usage_id = budget.reserve(conn, settings, "openai", endpoint, est, detail={"model": model})
-    headers = {"Authorization": f"Bearer {settings.openai_api_key.get_secret_value()}"}
+        uses = settings.anthropic_web_search_max_uses
+        est += search_price * uses
+        params["tools"] = [{"type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": uses}]
+    usage_id = budget.reserve(conn, settings, PROVIDER, endpoint, est, detail={"model": model})
+    client = make_client(settings)
     try:
-        res = base.HTTP.request("POST", RESPONSES_URL, headers=headers, json=body)
+        if fallback:
+            response = client.beta.messages.create(
+                **params, betas=[FALLBACK_BETA], fallbacks="default"
+            )
+        else:
+            response = client.messages.create(**params)
+    except anthropic.APIStatusError as exc:
+        budget.release(conn, usage_id, f"HTTP {exc.status_code}")
+        raise AIError(f"Anthropic API returned HTTP {exc.status_code}") from exc
+    except anthropic.APIError as exc:
+        budget.release(conn, usage_id, type(exc).__name__)
+        raise AIError(f"Anthropic API request failed: {type(exc).__name__}") from exc
     except Exception:
         budget.release(conn, usage_id, "request failed")
         raise
-    if res.status_code >= 400:
-        budget.release(conn, usage_id, f"HTTP {res.status_code}")
-        raise AIError(f"OpenAI returned HTTP {res.status_code}")
-    try:
-        data = json.loads(res.content)
-    except ValueError as exc:
-        budget.release(conn, usage_id, "bad json")
-        raise AIError("OpenAI returned invalid JSON") from exc
-    usage = data.get("usage") or {}
-    searches = sum(1 for o in data.get("output") or [] if o.get("type") == "web_search_call")
+    usage = response.usage
+    searches = 0
+    if usage.server_tool_use is not None:
+        searches = int(usage.server_tool_use.web_search_requests or 0)
+    in_tokens = (
+        int(usage.input_tokens or 0)
+        + int(usage.cache_creation_input_tokens or 0)
+        + int(usage.cache_read_input_tokens or 0)
+    )
+    out_tokens = int(usage.output_tokens or 0)
+    # Approximate: a server-side fallback may bill at the fallback model's rates.
     cost = (
-        Decimal(int(usage.get("input_tokens", 0))) * in_price
-        + Decimal(int(usage.get("output_tokens", 0))) * out_price
+        Decimal(in_tokens) * in_price + Decimal(out_tokens) * out_price
     ) / 1_000_000 + search_price * searches
     budget.finalize(
         conn,
         usage_id,
         cost,
-        int(usage.get("output_tokens", 0)),
-        detail={"web_search_calls": searches, "status": data.get("status")},
+        out_tokens,
+        detail={
+            "web_search_calls": searches,
+            "stop_reason": response.stop_reason,
+            "served_by": response.model,
+        },
     )
-    if data.get("status") == "incomplete":
+    if response.stop_reason == "refusal":
+        raise AIError("model declined the request")
+    if response.stop_reason == "max_tokens":
         raise AIError("model output incomplete (token limit)")
+    if response.stop_reason == "pause_turn":
+        raise AIError("model paused during web search; not resumed")
+    texts = [b.text for b in response.content if b.type == "text"]
+    if not texts:
+        raise AIError("no output text in response")
     try:
-        parsed = json.loads(_extract_text(data))
+        parsed = json.loads(texts[-1])
     except ValueError as exc:
         raise AIError("model output is not valid JSON") from exc
-    return CallResult(parsed, cost, {**usage, "web_search_calls": searches})
+    return CallResult(
+        parsed,
+        cost,
+        {"input_tokens": in_tokens, "output_tokens": out_tokens, "web_search_calls": searches},
+    )
 
 
 def screen(
     conn: psycopg.Connection, settings: Settings, evidence: list[EvidenceInput]
 ) -> ScreenOutput:
-    assert settings.openai_screen_model
+    assert settings.anthropic_screen_model
     text = (
         "Is this material plausibly about surveillance technology, surveillance companies "
         "(especially Flock Safety or Palantir), government data collection or privacy law, "
@@ -253,13 +279,14 @@ def screen(
     result = _call(
         conn,
         settings,
-        model=settings.openai_screen_model,
+        model=settings.anthropic_screen_model,
         input_text=text,
-        schema_name="screen",
         schema=_schema(ScreenOutput),
-        in_price=settings.openai_screen_input_per_m or Decimal("0"),
-        out_price=settings.openai_screen_output_per_m or Decimal("0"),
-        endpoint="responses:screen",
+        in_price=settings.anthropic_screen_input_per_m or Decimal("0"),
+        out_price=settings.anthropic_screen_output_per_m or Decimal("0"),
+        endpoint="messages:screen",
+        effort=settings.anthropic_screen_effort,
+        max_tokens=SCREEN_MAX_TOKENS,
     )
     try:
         return ScreenOutput.model_validate(result.data)
@@ -271,7 +298,7 @@ def web_search_calls_today(conn: psycopg.Connection) -> int:
     row = conn.execute(
         """
         SELECT COALESCE(sum((detail->>'web_search_calls')::int), 0) AS n FROM provider_usage
-        WHERE provider = 'openai' AND status = 'final'
+        WHERE provider = 'anthropic' AND status = 'final'
           AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
         """
     ).fetchone()
@@ -293,12 +320,12 @@ def assess(
     context: str,
     allow_web_search: bool = False,
 ) -> ValidatedAssessment:
-    assert settings.openai_analysis_model
+    assert settings.anthropic_analysis_model
     web = (
         allow_web_search
         and settings.paid_search_enabled
-        and web_search_calls_today(conn) + WEB_SEARCH_RESERVE_CALLS
-        <= settings.openai_web_search_daily_call_cap
+        and web_search_calls_today(conn) + settings.anthropic_web_search_max_uses
+        <= settings.anthropic_web_search_daily_call_cap
     )
     text = (
         f"{context}\n\nAssess the development described by this evidence. Reference evidence "
@@ -311,21 +338,23 @@ def assess(
     result = _call(
         conn,
         settings,
-        model=settings.openai_analysis_model,
+        model=settings.anthropic_analysis_model,
         input_text=text,
-        schema_name="assessment",
         schema=_schema(Assessment),
-        in_price=settings.openai_analysis_input_per_m or Decimal("0"),
-        out_price=settings.openai_analysis_output_per_m or Decimal("0"),
-        endpoint="responses:assess",
+        in_price=settings.anthropic_analysis_input_per_m or Decimal("0"),
+        out_price=settings.anthropic_analysis_output_per_m or Decimal("0"),
+        endpoint="messages:assess",
+        effort=settings.anthropic_analysis_effort,
+        max_tokens=settings.anthropic_max_output_tokens,
         web_search=web,
+        fallback=settings.anthropic_refusal_fallback,
     )
     try:
         parsed = Assessment.model_validate(result.data)
     except ValidationError as exc:
         raise AIError(f"assessment failed validation: {exc.error_count()} errors") from exc
     checked, dropped = verify_references(parsed, evidence)
-    return ValidatedAssessment(checked, dropped, settings.openai_analysis_model, result.cost)
+    return ValidatedAssessment(checked, dropped, settings.anthropic_analysis_model, result.cost)
 
 
 def verify_references(a: Assessment, evidence: list[EvidenceInput]) -> tuple[Assessment, list[str]]:
