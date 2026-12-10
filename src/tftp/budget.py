@@ -42,8 +42,8 @@ class Caps:
 def caps_for(provider: str, settings: Settings) -> Caps:
     if provider == "x":
         return Caps(settings.budget_x_daily, settings.budget_x_monthly)
-    if provider == "openai":
-        return Caps(settings.budget_openai_daily, settings.budget_openai_monthly)
+    if provider == "anthropic":
+        return Caps(settings.budget_anthropic_daily, settings.budget_anthropic_monthly)
     raise ValueError(f"unknown provider {provider!r}")
 
 

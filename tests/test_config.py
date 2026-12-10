@@ -33,7 +33,7 @@ def test_env_parsing(monkeypatch):
         ({"X_API_ENABLED": "true"}, "requires X_API_BEARER_TOKEN"),
         ({"X_CONTENT_TO_AI_ENABLED": "true"}, "requires AI_ANALYSIS_ENABLED"),
         ({"PAID_SEARCH_ENABLED": "true"}, "requires AI_ANALYSIS_ENABLED"),
-        ({"AI_ANALYSIS_ENABLED": "true", "OPENAI_API_KEY": "k"}, "OPENAI_SCREEN_MODEL"),
+        ({"AI_ANALYSIS_ENABLED": "true", "ANTHROPIC_API_KEY": "k"}, "ANTHROPIC_SCREEN_MODEL"),
         ({"NOTIFICATIONS_ENABLED": "true", "DRY_RUN": "false"}, "TELEGRAM_BOT_TOKEN"),
         ({"BREAKING_WINDOW_HOURS": "48"}, "cannot exceed"),
     ],

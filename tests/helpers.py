@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 
+import anthropic
 import httpx
+import httpx2
 import pytest
 
 from tftp.adapters import base
@@ -58,11 +62,71 @@ X_ENV = {
 
 AI_ENV = {
     "ai_analysis_enabled": "true",
-    "openai_api_key": "sk-test-abcdefghijklmnop",
-    "openai_screen_model": "screen-model",
-    "openai_analysis_model": "analysis-model",
-    "openai_screen_input_per_m": "0.05",
-    "openai_screen_output_per_m": "0.25",
-    "openai_analysis_input_per_m": "2",
-    "openai_analysis_output_per_m": "10",
+    "anthropic_api_key": "sk-ant-test-abcdefghijklmnop",
+    "anthropic_screen_model": "screen-model",
+    "anthropic_analysis_model": "analysis-model",
+    "anthropic_screen_input_per_m": "0.1",
+    "anthropic_screen_output_per_m": "0.5",
+    "anthropic_analysis_input_per_m": "4",
+    "anthropic_analysis_output_per_m": "20",
 }
+
+
+class MockClaude:
+    """Fake Anthropic Messages API on an httpx2 mock transport (the SDK's HTTP library)."""
+
+    def __init__(self, respond: Callable[[dict[str, Any]], tuple[int, dict[str, Any]]]):
+        self.respond = respond
+        self.requests: list[dict[str, Any]] = []
+        self.headers: list[dict[str, str]] = []
+
+    def handler(self, request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        self.requests.append(body)
+        self.headers.append({k.lower(): v for k, v in request.headers.items()})
+        status, payload = self.respond(body)
+        return httpx2.Response(status, json=payload)
+
+
+def install_claude(
+    monkeypatch: pytest.MonkeyPatch,
+    respond: Callable[[dict[str, Any]], tuple[int, dict[str, Any]]],
+) -> MockClaude:
+    from tftp import ai
+
+    mock = MockClaude(respond)
+
+    def make(settings: Settings) -> anthropic.Anthropic:
+        assert settings.anthropic_api_key
+        return anthropic.Anthropic(
+            api_key=settings.anthropic_api_key.get_secret_value(),
+            max_retries=0,
+            http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(mock.handler)),
+        )
+
+    monkeypatch.setattr(ai, "make_client", make)
+    return mock
+
+
+def claude_message(
+    payload: Any,
+    *,
+    stop_reason: str = "end_turn",
+    tokens: tuple[int, int] = (1000, 200),
+    searches: int = 0,
+    model: str = "analysis-model",
+) -> dict[str, Any]:
+    text = payload if isinstance(payload, str) else json.dumps(payload)
+    usage: dict[str, Any] = {"input_tokens": tokens[0], "output_tokens": tokens[1]}
+    if searches:
+        usage["server_tool_use"] = {"web_search_requests": searches}
+    return {
+        "id": "msg_test",
+        "type": "message",
+        "role": "assistant",
+        "model": model,
+        "content": [{"type": "text", "text": text}] if stop_reason != "refusal" else [],
+        "stop_reason": stop_reason,
+        "stop_sequence": None,
+        "usage": usage,
+    }

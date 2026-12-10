@@ -16,7 +16,8 @@ _PATTERNS = [
     re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=%-]{8,}"),
     re.compile(r"(?i)(postgres(?:ql)?://[^:/@\s]+:)[^@\s]+(@)"),
     re.compile(r"(\bbot)\d{6,}:[A-Za-z0-9_-]{20,}"),  # Telegram bot token in URLs
-    re.compile(r"\b(sk-)[A-Za-z0-9_-]{16,}"),  # OpenAI-style keys
+    re.compile(r"\b(sk-ant-[a-z0-9]+-)[A-Za-z0-9_-]{16,}"),  # Anthropic API keys
+    re.compile(r"\b(sk-)[A-Za-z0-9_-]{16,}"),  # other sk- style keys
 ]
 
 _STANDARD_ATTRS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime"}

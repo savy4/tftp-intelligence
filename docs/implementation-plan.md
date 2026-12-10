@@ -15,8 +15,8 @@ Milestone 0 output, 10 Dec 2026. Reviewed version of `TFTP-Intelligence-Action-P
 | X expansions | Billable at standard rates since 22 Nov 2026 (100 posts + `expansions=author_id` = $1.50 instead of $0.50). | No expansions by default. |
 | X auto-recharge | Optional; first recharge matched up to $50. | Keep off. Set a hard spending limit. |
 | X restricted use | Bans use of X data for surveillance, including tracking users or activist groups and "tracking, alerting, or monitoring sensitive events (such as protests, rallies, or community organizing meetings)". No written journalism exception. | Reading accounts as news sources is fine. Two guardrails (section 3.1). |
-| X sharing | Hydrated content off-X only by non-automated means; sharing IDs/links preferred. Model training banned; third-party AI inference not addressed. | Telegram alerts use links + our own summary. X text to OpenAI off until confirmed. |
-| OpenAI | Web search $10 per 1,000 calls plus content tokens. Models and prices change often. | Model names in env. Web search only in daily deep pass, capped. |
+| X sharing | Hydrated content off-X only by non-automated means; sharing IDs/links preferred. Model training banned; third-party AI inference not addressed. | Telegram alerts use links + our own summary. X text to the AI provider off until confirmed. |
+| AI provider | Switched from OpenAI to Anthropic Claude (10 Dec 2026, Matt already has a Claude API account). Web search about $10 per 1,000 searches plus tokens. Models and prices change often. | Model names, effort and prices in env. Web search capped per call and per day. |
 | Railway cron | Min 5-minute interval, UTC, no minute-level guarantee; skips a run if the previous one is still active. | 5-minute dispatcher works; keep DB leases too. |
 | Supabase free | Pauses after 7 days of low activity; restorable within a year. | A 5-minute job keeps it active; health report watches for gaps. |
 
@@ -78,7 +78,7 @@ Scoring (100): relevance 25, freshness 20, novelty 20, evidence 20, public impac
 | X timelines (20 accounts x 4 posts/day, no expansions) | ~$12 |
 | X keyword search (2 queries, every 3 h, capped) | ~$6-15 |
 | X handle validation (once) | ~$0.54 |
-| OpenAI (screening + assessment, web search ~10/day) | ~$5-15 |
+| Claude API (screening + assessment, web search ~10/day) | ~$5-15 |
 | Railway | ~$5 |
 | Supabase (free) | $0 |
 | Telegram, government APIs | $0 |
@@ -99,7 +99,7 @@ Estimates, not quotes. All paid features start disabled. Ingesting *all* posts f
 | 0 | Plan | This document. Done. |
 | 1 | Foundation | Scaffold, config, migrations, CLI, registry sync, tests, CI, logging. Done (PR #1). |
 | 2 | Direct sources | RSS/webpage/government adapters, dates, document dedupe. Repeat runs create no duplicates; failures isolated. Done (PR #2); 9 free sources live-tested. |
-| 3 | X and AI | Timeline adapter, cursors, capped search, budgets, evidence, clustering, scoring. Mocked tests pass; live calls only with approval and caps. In review (PR #3); no live paid calls yet. |
+| 3 | X and AI | Timeline adapter, cursors, capped search, budgets, evidence, clustering, scoring. Mocked tests pass; live calls only with approval and caps. Done (PR #3); AI provider switched to Claude; no live paid calls yet. |
 | 4 | Telegram | Outbox, dry-run preview, private test delivery, pause, failure handling. |
 | 5 | Cloud | Railway dispatcher + Supabase; autonomous runs, leases, health report, cost caps verified. |
 | 6 | Pilot | ~2 weeks with staff; measure usefulness, freshness, duplicates, misses, cost. |
@@ -121,14 +121,14 @@ Estimates, not quotes. All paid features start disabled. Ingesting *all* posts f
 
 - `budget.py`: every paid call reserves its worst-case cost first (per-provider lock; daily and monthly caps include open reservations), then records the actual cost. A cap hit is noted once per day for the M4 admin alert.
 - X (`adapters/x.py`): timelines by stable user ID and capped recent search. No expansions. First run of an account fetches one small page; later runs page with `since_id`, persisting each page and saving the continuation token before the next request, so a crash resumes without re-buying posts. Reposts, replies and quotes are configurable. Search has its own daily post cap.
-- AI (`ai.py`): Responses API with a strict JSON schema and `store: false`. Evidence is wrapped as untrusted data. Invented evidence IDs and quotes not found verbatim are dropped and lower the evidence score. Web search only when paid search is enabled, within a daily call cap, and only for breaking-eligible items.
+- AI (`ai.py`): Anthropic Messages API (official SDK) with a JSON-schema structured output, configurable effort, and server-side refusal fallback for the analysis model. Evidence is wrapped as untrusted data. Invented evidence IDs and quotes not found verbatim are dropped and lower the evidence score. Web search only when paid search is enabled, within a daily call cap, and only for breaking-eligible items.
 - Pipeline (`pipeline.py`): free keyword screen (`config/topics.yaml`), then freshness, then AI (if enabled, worthwhile, and for X posts only with `X_CONTENT_TO_AI_ENABLED`), otherwise a deterministic assessment that cannot reach breaking. A budget stop or AI error falls back to deterministic scoring and keeps going.
 - Events (`events.py`): cluster by shared document/contract keys, then same entity plus similar title within 72 h. Moving forward along proposed→solicited→awarded→modified→spent (or filed→ruled) bumps the event version for a follow-up alert.
 
 ## 10. Manual setup by milestone
 
 - M1: private GitHub repo `tftp-intelligence`; Supabase project and pooler connection string (or a local Docker Postgres for development first).
-- M3: X developer app, bearer token, small credit balance, spending limit set, auto-recharge off. OpenAI API project, key and monthly budget.
+- M3: X developer app, bearer token, small credit balance, spending limit set, auto-recharge off. Anthropic API key and a monthly spend limit in the Claude Console.
 - M4: Telegram bot via BotFather, private test channel, bot as admin, channel IDs; Matt's chat ID for admin alerts.
 - M5: Railway project and budget.
 
@@ -138,6 +138,6 @@ Estimates, not quotes. All paid features start disabled. Ingesting *all* posts f
 - https://docs.x.com/x-api/fundamentals/post-cap
 - https://docs.x.com/developer-terms/more-on-restricted-use-cases
 - https://data365.co/news/x-api-expansions-billing
-- https://developers.openai.com/api/docs/pricing
+- https://platform.claude.com/docs/en/about-claude/pricing
 - https://docs.railway.com/cron-jobs
 - https://supabase.com/docs/guides/platform/free-project-pausing
