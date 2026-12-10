@@ -100,7 +100,7 @@ Estimates, not quotes. All paid features start disabled. Ingesting *all* posts f
 | 1 | Foundation | Scaffold, config, migrations, CLI, registry sync, tests, CI, logging. Done (PR #1). |
 | 2 | Direct sources | RSS/webpage/government adapters, dates, document dedupe. Repeat runs create no duplicates; failures isolated. Done (PR #2); 9 free sources live-tested. |
 | 3 | X and AI | Timeline adapter, cursors, capped search, budgets, evidence, clustering, scoring. Mocked tests pass; live calls only with approval and caps. Done (PR #3); AI provider switched to Claude; no live paid calls yet. |
-| 4 | Telegram | Outbox, dry-run preview, private test delivery, pause, failure handling. |
+| 4 | Telegram | Outbox, dry-run preview, private test delivery, pause, failure handling. In review; private test delivery waits on the bot and channel. |
 | 5 | Cloud | Railway dispatcher + Supabase; autonomous runs, leases, health report, cost caps verified. |
 | 6 | Pilot | ~2 weeks with staff; measure usefulness, freshness, duplicates, misses, cost. |
 | 7 | Workflow | Sheets registry, Telegram claims/feedback, Jason coordination. |
@@ -124,6 +124,13 @@ Estimates, not quotes. All paid features start disabled. Ingesting *all* posts f
 - AI (`ai.py`): Anthropic Messages API (official SDK) with a JSON-schema structured output, configurable effort, and server-side refusal fallback for the analysis model. Evidence is wrapped as untrusted data. Invented evidence IDs and quotes not found verbatim are dropped and lower the evidence score. Web search only when paid search is enabled, within a daily call cap, and only for breaking-eligible items.
 - Pipeline (`pipeline.py`): free keyword screen (`config/topics.yaml`), then freshness, then AI (if enabled, worthwhile, and for X posts only with `X_CONTENT_TO_AI_ENABLED`), otherwise a deterministic assessment that cannot reach breaking. A budget stop or AI error falls back to deterministic scoring and keeps going.
 - Events (`events.py`): cluster by shared document/contract keys, then same entity plus similar title within 72 h. Moving forward along proposed→solicited→awarded→modified→spent (or filed→ruled) bumps the event version for a follow-up alert.
+
+### Milestone 4 as built
+
+- `alerts.py`: the latest assessment of each event version in `ALERT_LANES` (default breaking, high_priority, investigative), assessed within `ALERT_MAX_AGE_HOURS`, becomes one alert. A new event version after an alert was sent becomes a follow-up. Rendering is Telegram HTML with all dynamic text escaped, kept under the message limit by dropping lower-value sections. X items scored without AI show only "Post by @handle on X" and the link, never the post text.
+- `outbox.py`: modes disabled / dry run (mark previewed, no network) / live (test channel unless `TELEGRAM_CHANNEL=production`). Each attempt is recorded before the request. Outcomes: sent (message ID stored), retry (rate limit or no connection; up to `DELIVERY_MAX_ATTEMPTS`), failed, ambiguous (never retried automatically; `tftp alerts retry` after checking). A crash mid-send is recovered as ambiguous. A 429 ends the run. Pending alerts past the age limit are cancelled. Pause blocks channel delivery only.
+- Admin notices (to Matt's chat, once each): budget cap reached, ambiguous or failed alerts, sources failing 3+ times.
+- `telegram.py`: sendMessage only; the token never appears in errors or logs.
 
 ## 10. Manual setup by milestone
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -70,6 +71,14 @@ class Settings(BaseSettings):
     telegram_test_channel_id: str | None = None
     telegram_prod_channel_id: str | None = None
     telegram_admin_chat_id: str | None = None
+    telegram_channel: Literal["test", "production"] = "test"
+    telegram_max_per_run: int = Field(default=10, ge=1, le=30)
+
+    # Alerts
+    alert_lanes: str = "breaking,high_priority,investigative"
+    alert_max_age_hours: int = Field(default=12, ge=1)
+    alert_timezone: str = "America/New_York"
+    delivery_max_attempts: int = Field(default=3, ge=1, le=10)
 
     # Government APIs
     sam_gov_api_key: SecretStr | None = None
@@ -141,9 +150,34 @@ class Settings(BaseSettings):
                 out.append("live notifications require TELEGRAM_BOT_TOKEN")
             if not self.telegram_admin_chat_id:
                 out.append("live notifications require TELEGRAM_ADMIN_CHAT_ID")
+            if self.telegram_channel == "test" and not self.telegram_test_channel_id:
+                out.append("TELEGRAM_CHANNEL=test requires TELEGRAM_TEST_CHANNEL_ID")
+            if self.telegram_channel == "production" and not self.telegram_prod_channel_id:
+                out.append("TELEGRAM_CHANNEL=production requires TELEGRAM_PROD_CHANNEL_ID")
+        unknown = set(self.alert_lane_list()) - {
+            "breaking",
+            "high_priority",
+            "investigative",
+            "standard",
+            "review",
+        }
+        if unknown:
+            out.append(f"ALERT_LANES has unknown lanes: {', '.join(sorted(unknown))}")
+        try:
+            ZoneInfo(self.alert_timezone)
+        except (ZoneInfoNotFoundError, ValueError):
+            out.append(f"ALERT_TIMEZONE is not a known time zone: {self.alert_timezone!r}")
         if self.breaking_window_hours > self.standard_window_hours:
             out.append("BREAKING_WINDOW_HOURS cannot exceed STANDARD_WINDOW_HOURS")
         return out
+
+    def alert_lane_list(self) -> list[str]:
+        return [x.strip() for x in self.alert_lanes.split(",") if x.strip()]
+
+    def delivery_chat_id(self) -> str | None:
+        if self.telegram_channel == "production":
+            return self.telegram_prod_channel_id
+        return self.telegram_test_channel_id
 
     def warnings(self) -> list[str]:
         """Valid but noteworthy settings, shown by `tftp config validate`."""
@@ -151,7 +185,7 @@ class Settings(BaseSettings):
         if not self.database_url:
             out.append("DATABASE_URL is not set")
         if self.notifications_enabled and not self.dry_run:
-            out.append("LIVE Telegram delivery is enabled")
+            out.append(f"LIVE Telegram delivery is enabled ({self.telegram_channel} channel)")
         if self.x_api_enabled:
             out.append("X API calls are enabled (paid)")
         if self.paid_search_enabled:

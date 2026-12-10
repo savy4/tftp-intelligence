@@ -6,7 +6,9 @@ It is not a public news digest and never autopublishes. No news means no alert.
 
 ## Status
 
-**Milestone 3 (X and AI) merged.** Adds the official X API adapters (account timelines and capped keyword search), daily/monthly budget caps enforced before every paid call, Claude screening and structured assessment with evidence checks, event clustering with follow-up detection, and 100-point scoring with lanes. Everything paid is off by default and covered by mocked tests only; no live X or Claude API call has been made yet. Telegram delivery comes in Milestone 4.
+**Milestone 3 (X and AI) merged.** Adds the official X API adapters (account timelines and capped keyword search), daily/monthly budget caps enforced before every paid call, Claude screening and structured assessment with evidence checks, event clustering with follow-up detection, and 100-point scoring with lanes. Everything paid is off by default and covered by mocked tests only; no live X or Claude API call has been made yet.
+
+**Milestone 4 (Telegram) in review.** Assessed events in the alert lanes become alerts (one per event version, so follow-ups work and reprocessing never duplicates). A durable outbox delivers them to a private Telegram channel with every attempt recorded, ambiguous failures never auto-retried, a pause switch, expiry of stale alerts, and admin notices for budget hits, delivery problems and failing sources. Delivery is off by default; `NOTIFICATIONS_ENABLED=true` with `DRY_RUN=true` marks alerts as previewed without sending.
 
 - Original brief: [TFTP-Intelligence-Action-Plan.md](TFTP-Intelligence-Action-Plan.md)
 - Reviewed plan, architecture, schema, costs and compliance notes: [docs/implementation-plan.md](docs/implementation-plan.md)
@@ -69,7 +71,12 @@ Lint: `uv run ruff check . && uv run ruff format --check .`
 | `tftp usage` | Paid API spend today and this month against the caps |
 | `tftp x resolve-ids --yes` | One batched X user lookup (paid, about $0.01 per account) to store stable user IDs |
 
-Planned later: `alerts preview|deliver`, `telegram test`.
+| `tftp alerts preview [--limit N] [--status S]` | Print alerts exactly as Telegram would receive them. Sends nothing |
+| `tftp alerts deliver` | Queue and deliver alerts now (respects every safety switch). `dispatch` runs this too |
+| `tftp alerts status` | Delivery mode, channel, pause state and alert counts |
+| `tftp alerts pause` / `resume` | Stop or resume channel delivery (admin notices continue) |
+| `tftp alerts retry ID` | Re-queue an ambiguous or failed alert after checking it never arrived |
+| `tftp telegram test --to test\|production\|admin --yes` | Send one test message to check the bot token and chat ID |
 
 ## Ownership
 
