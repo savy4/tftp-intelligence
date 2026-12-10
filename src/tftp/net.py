@@ -112,20 +112,25 @@ def safe_request(
     max_redirects: int = MAX_REDIRECTS,
     headers: dict[str, str] | None = None,
     json: object | None = None,
+    timeout: float = TIMEOUT_SEC,
 ) -> FetchResult:
     """Fetch `url` with SSRF checks on every hop, a size cap and a timeout.
+
+    `timeout` defaults to 15 s. Only a source known to be slow (SAM.gov) passes more.
 
     Redirects of a non-GET request are followed with GET and no body (as browsers do
     for 301/302/303).
     """
     own_client = client is None
-    client = client or httpx.Client(timeout=TIMEOUT_SEC, follow_redirects=False)
+    client = client or httpx.Client(timeout=timeout, follow_redirects=False)
     req_headers = {"User-Agent": USER_AGENT, **(headers or {})}
     try:
         current = url
         for _ in range(max_redirects + 1):
             check_url(current, resolver)
-            with client.stream(method, current, headers=req_headers, json=json) as resp:
+            with client.stream(
+                method, current, headers=req_headers, json=json, timeout=timeout
+            ) as resp:
                 if resp.is_redirect and "location" in resp.headers:
                     current = urljoin(current, resp.headers["location"])
                     if resp.status_code in (301, 302, 303):

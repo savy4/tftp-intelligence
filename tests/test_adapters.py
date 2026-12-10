@@ -492,3 +492,22 @@ def test_q4_timezone_applied():
     (item,) = q4.parse_q4(Q4, "https://investors.palantir.com", NOW, "America/New_York")
     assert item.published_at == datetime(2026, 12, 1, 15, 8, tzinfo=UTC)  # 10:08 EST
     assert item.date_status is DateStatus.APPROXIMATE
+
+
+def test_sam_requests_use_longer_timeout(monkeypatch):
+    from tftp.adapters import base, government
+
+    seen: list[float] = []
+
+    def fake_get(url, **kwargs):
+        seen.append(kwargs.get("timeout"))
+        raise base.AdapterError("stop")
+
+    monkeypatch.setattr(base.HTTP, "get", fake_get)
+    settings = type(
+        "S", (), {"sam_gov_api_key": type("K", (), {"get_secret_value": lambda self: "k"})()}
+    )()
+    source = {"config": {"terms": ["ALPR"]}}
+    with pytest.raises(base.AdapterError):
+        government._collect_sam(None, source, {}, NOW, settings)
+    assert seen == [government.SAM_TIMEOUT_SEC] and government.SAM_TIMEOUT_SEC > 15

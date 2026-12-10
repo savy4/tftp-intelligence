@@ -31,7 +31,7 @@ Milestone 0 output, 10 Dec 2026. Reviewed version of `TFTP-Intelligence-Action-P
 7. **Database:** Supabase Postgres as planned, accessed as plain Postgres (psycopg + SQL migrations) so it stays portable.
 8. **Telegram:** `parse_mode=HTML` with strict escaping; bot is channel admin; separate test, production and admin destinations. Admin = Matt.
 9. **Event clustering:** deterministic keys first (canonical URL, contract/solicitation numbers, entity + jurisdiction + action); model-assisted matching only among recent candidates. Status changes (proposed -> approved -> awarded) create follow-up alerts.
-10. **Fetch safety:** http/https only, public IPs only, redirect limit re-checked per hop, 2 MB cap, 15 s timeouts.
+10. **Fetch safety:** http/https only, public IPs only, redirect limit re-checked per hop, 2 MB cap, 15 s timeouts (45 s for SAM.gov, which is routinely slow).
 
 ## 4. Architecture
 

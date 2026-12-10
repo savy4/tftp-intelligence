@@ -277,6 +277,8 @@ def usaspending_adapter(
 # --------------------------------------------------------------------------- SAM.gov
 
 SAM_URL = "https://api.sam.gov/opportunities/v2/search"
+# SAM.gov often takes 15-30 s to answer; the first cloud run timed out at the default 15 s.
+SAM_TIMEOUT_SEC = 45.0
 
 
 def sam_url(api_key: str, term: str, since: datetime, until: datetime) -> str:
@@ -336,7 +338,11 @@ def _collect_sam(
     since = now - timedelta(days=int(config.get("lookback_days", 7)))
     items: list[NormalizedItem] = []
     for term in terms:
-        res = base.HTTP.get(sam_url(key, term, since, now), headers={"Accept": "application/json"})
+        res = base.HTTP.get(
+            sam_url(key, term, since, now),
+            headers={"Accept": "application/json"},
+            timeout=SAM_TIMEOUT_SEC,
+        )
         check_status(res, SAM_URL)  # never echo the URL: it carries the API key
         items += parse_sam(_json(res.content), now)
     return items
