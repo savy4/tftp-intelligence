@@ -472,8 +472,8 @@ x_searches:
 direct_sources:
   # Every entry is disabled until `tftp sources test <key>` shows it parses correctly.
   # Live-tested OK on 10 Dec 2026: flock_newsroom, palantir_ir_news, federal_register,
-  # usaspending, media_404, eff_updates. Not yet tested: palantir_edgar (needs
-  # SEC_EDGAR_USER_AGENT; CIK still to VERIFY) and sam_gov (needs SAM_GOV_API_KEY).
+  # usaspending, media_404, eff_updates, palantir_edgar (needs SEC_EDGAR_USER_AGENT set
+  # in the environment). Not yet tested: sam_gov (needs SAM_GOV_API_KEY).
 
   # Flock's newsroom links to its own /blog/ posts (live-tested 10 Dec 2026: works) plus
   # outside coverage. Flock has no blog RSS. A GlobeNewswire feed was tried and dropped:
@@ -493,7 +493,7 @@ direct_sources:
     entity: palantir
     interval_min: 15
     timezone: America/New_York  # feed gives US Eastern clock times without an offset
-  - id: palantir_edgar  # VERIFY CIK
+  - id: palantir_edgar  # CIK verified live: filings name Palantir Technologies Inc.
     type: sec_edgar
     cik: "0001321655"
     entity: palantir
