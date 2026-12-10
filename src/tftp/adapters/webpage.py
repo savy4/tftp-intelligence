@@ -20,12 +20,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 import psycopg
 
-from tftp.adapters.base import HTTP, AdapterError, check_status, conditional_get, run_collector
+from tftp.adapters import base
+from tftp.adapters.base import AdapterError, check_status, conditional_get, run_collector
 from tftp.config import Settings
 from tftp.dates import resolve_published
 from tftp.dispatch import AdapterResult
@@ -65,6 +66,7 @@ class PageMeta:
     author: str | None = None
     site_name: str | None = None
     canonical: str | None = None
+    title_from_tag: bool = False  # True if only the <title> element supplied the title
 
 
 class _Parser(HTMLParser):
@@ -140,10 +142,11 @@ class _Parser(HTMLParser):
 
     def close(self) -> None:
         super().close()
-        if not self.meta.title and self._title_parts:
-            self.meta.title = clean_text("".join(self._title_parts))
         for blob in self.jsonld:
             _apply_jsonld(self.meta, blob)
+        if not self.meta.title and self._title_parts:
+            self.meta.title = clean_text("".join(self._title_parts))
+            self.meta.title_from_tag = True
         # A lone <time datetime> is a weak signal; only use it when nothing better exists.
         if not self.meta.published and self._time_attr:
             self.meta.published.append(self._time_attr)
@@ -200,10 +203,15 @@ def item_from_page(link: _Link, content: str | None, now: datetime) -> Normalize
     meta = parse_html(content).meta if content else PageMeta()
     published, status = resolve_published(meta.published, now)
     modified, _ = resolve_published(meta.modified, now)
-    text = link.text if link.text.lower() not in GENERIC_LINK_TEXT else None
+    text = link.text if link.text and link.text.lower() not in GENERIC_LINK_TEXT else None
+    title = strip_site_suffix(meta.title, meta.site_name)
+    if title and meta.title_from_tag and not _matches_slug(title, link.href):
+        # A bare <title> that shares nothing with the article's URL is usually the
+        # site template's default ("Company Blog: News & Tips"), not the headline.
+        title = None
     return NormalizedItem(
         external_id=canonicalize_url(link.href),
-        title=meta.title or text,
+        title=title or text or title_from_slug(link.href),
         url=link.href,
         author=meta.author,
         publisher=meta.site_name,
@@ -213,6 +221,69 @@ def item_from_page(link: _Link, content: str | None, now: datetime) -> Normalize
         date_status=status,
         raw={"link_text": link.text[:300]},
     )
+
+
+_SUFFIX_SEPARATORS = (" | ", " - ", " \u2013 ", " \u2014 ", " :: ")
+
+
+def strip_site_suffix(title: str | None, site_name: str | None) -> str | None:
+    """'An Important Update | Flock Safety' -> 'An Important Update'."""
+    if not title or not site_name:
+        return title
+    for sep in _SUFFIX_SEPARATORS:
+        suffix = f"{sep}{site_name}"
+        if title.endswith(suffix) and len(title) > len(suffix):
+            return title[: -len(suffix)].strip()
+    return title
+
+
+def title_from_slug(url: str) -> str | None:
+    """Last resort: '/blog/flock-launches-new-drone' -> 'Flock launches new drone'."""
+    path = urlsplit(url).path.rstrip("/")
+    slug = path.rsplit("/", 1)[-1]
+    slug = re.sub(r"\.(aspx?|html?|php)$", "", slug)
+    words = re.sub(r"[-_]+", " ", slug).strip()
+    if len(words) < 8 or not re.search(r"[a-zA-Z]", words):
+        return None
+    return words[:1].upper() + words[1:]
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 3}
+
+
+def _matches_slug(title: str, url: str) -> bool:
+    slug = title_from_slug(url)
+    if not slug:
+        return True  # nothing to compare against; keep the title
+    slug_words = _words(slug)
+    if not slug_words:
+        return True
+    return len(slug_words & _words(title)) / len(slug_words) >= 0.5
+
+
+def fix_generic_titles(
+    items: list[NormalizedItem], links: dict[str, _Link], listing_title: str | None
+) -> None:
+    """Replace site-wide titles (a page template's default <title>) with better ones.
+
+    A title is treated as generic if it equals the listing page's own title or is
+    shared by two or more different articles in the same run.
+    """
+    counts: dict[str, int] = {}
+    for item in items:
+        if item.title:
+            counts[item.title] = counts.get(item.title, 0) + 1
+    generic = {t for t, n in counts.items() if n > 1}
+    if listing_title:
+        generic.add(listing_title)
+    for item in items:
+        if item.title and item.title not in generic:
+            continue
+        link = links.get(item.external_id)
+        text = link.text if link and link.text.lower() not in GENERIC_LINK_TEXT else None
+        item.title = text or (title_from_slug(item.url) if item.url else None)
+        item.raw["title_fallback"] = True
 
 
 def _known(conn: psycopg.Connection | None, ids: list[str]) -> set[str]:
@@ -250,13 +321,15 @@ def _collect(
     items = []
     for link in fresh[:cap]:
         try:
-            page = HTTP.get(link.href)
+            page = base.HTTP.get(link.href)
             check_status(page, link.href)
         except (AdapterError, UnsafeURLError, ResponseTooLargeError, httpx.HTTPError) as exc:
             # One bad article page must not block the rest; it is retried next run.
             log.info("webpage.detail_failed", extra={"url": link.href, "error": str(exc)})
             continue
         items.append(item_from_page(link, page.text, now))
+    listing_title = parse_html(res.text).meta.title
+    fix_generic_titles(items, {canonicalize_url(link.href): link for link in fresh}, listing_title)
     return items
 
 

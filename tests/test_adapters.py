@@ -68,8 +68,6 @@ def mock_http(monkeypatch):
     client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=False)
     monkeypatch.setattr(base, "HTTP", Http(client=client, resolver=public))
     monkeypatch.setattr(base, "utcnow", lambda: NOW)
-    monkeypatch.setattr(webpage, "HTTP", base.HTTP)
-    monkeypatch.setattr(government, "HTTP", base.HTTP)
     return routes, calls
 
 
@@ -355,3 +353,99 @@ def test_sam_key_never_in_errors(conn, monkeypatch, mock_http):
     assert summary.failed == 1
     assert "SAMKEY" not in json.dumps(summary.errors)
     assert "SAMKEY" not in conn.execute("SELECT last_error FROM sources").fetchone()["last_error"]
+
+
+# ------------------------------------------------------------------ fixes from live testing
+
+Q4 = {
+    "GetPressReleaseListResult": [
+        {
+            "PressReleaseId": 1234,
+            "Headline": "Palantir and FIS Transform Pharmaceutical Manufacturing",
+            "PressReleaseDate": "12/01/2026 10:08:00",
+            "LinkToDetailPage": "/news-details/2026/Palantir-and-FIS/default.aspx",
+            "LinkToUrl": "",
+        },
+        {"PressReleaseId": None, "Headline": "No link"},
+    ]
+}
+
+
+def test_q4_parse():
+    from tftp.adapters import q4
+
+    (item,) = q4.parse_q4(Q4, "https://investors.palantir.com", NOW)
+    assert item.external_id == "q4:1234"
+    assert item.url == (
+        "https://investors.palantir.com/news-details/2026/Palantir-and-FIS/default.aspx"
+    )
+    assert item.published_at == datetime(2026, 12, 1, 10, 8, tzinfo=UTC)
+    assert item.date_status is DateStatus.APPROXIMATE  # no timezone given
+
+
+def test_q4_url_and_bad_shape():
+    from tftp.adapters import q4
+
+    url = q4.q4_url("https://investors.palantir.com/", 2026)
+    assert url.startswith("https://investors.palantir.com/feed/PressRelease.svc/")
+    assert "bodyType=0" in url and "year=2026" in url
+    with pytest.raises(AdapterError):
+        q4.parse_q4({"oops": []}, "https://x.example", NOW)
+
+
+@pytest.mark.db
+def test_q4_end_to_end(conn, settings, mock_http):
+    routes, _ = mock_http
+    routes["https://investors.palantir.com/feed/"] = lambda r: httpx.Response(200, json=Q4)
+    _sources(
+        conn,
+        [
+            {
+                "id": "pltr",
+                "type": "q4_press_api",
+                "url": "https://investors.palantir.com",
+                "enabled": True,
+            }
+        ],
+    )
+    assert dispatch(conn, settings, adapters=ADAPTERS).succeeded == 1
+    assert conn.execute("SELECT count(*) AS n FROM source_items").fetchone()["n"] == 1
+
+
+GENERIC_PAGE = (
+    "<html><head><title>Flock Safety Blog: Public Safety News, Insights &amp; Tips</title>"
+    "</head><body></body></html>"
+)
+
+
+def test_template_title_replaced_by_slug():
+    link = webpage._Link(
+        "https://www.flocksafety.com/blog/flock-safety-launches-flock-aerodome-drone",
+        "Read article",
+    )
+    item = webpage.item_from_page(link, GENERIC_PAGE, NOW)
+    assert item.title == "Flock safety launches flock aerodome drone"
+
+
+def test_site_suffix_stripped():
+    page = (
+        '<html><head><meta property="og:title" '
+        'content="An Important Update on Our Team | Flock Safety">'
+        '<meta property="og:site_name" content="Flock Safety"></head></html>'
+    )
+    item = webpage.item_from_page(webpage._Link("https://x.example/blog/update", ""), page, NOW)
+    assert item.title == "An Important Update on Our Team"
+
+
+def test_title_shared_across_articles_is_generic():
+    items = [
+        webpage.item_from_page(
+            webpage._Link(f"https://x.example/blog/{slug}", "Read more"),
+            "<meta property='og:title' content='Our Blog'>",
+            NOW,
+        )
+        for slug in ("first-real-headline-here", "second-real-headline-here")
+    ]
+    links = {i.external_id: webpage._Link(i.url, "Read more") for i in items}
+    webpage.fix_generic_titles(items, links, listing_title=None)
+    assert [i.title for i in items] == ["First real headline here", "Second real headline here"]

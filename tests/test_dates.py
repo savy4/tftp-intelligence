@@ -16,6 +16,7 @@ NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
         ("Wed, 09 Dec 2026 20:00:00 GMT", datetime(2026, 12, 9, 20, 0, tzinfo=UTC), True),
         ("2026-12-10", datetime(2026, 12, 10, tzinfo=UTC), False),
         ("12/09/2026", datetime(2026, 12, 9, tzinfo=UTC), False),
+        ("12/01/2026 10:08:00", datetime(2026, 12, 1, 10, 8, tzinfo=UTC), False),
         ("December 9, 2026", datetime(2026, 12, 9, tzinfo=UTC), False),
         ("Feb 2, 2026", datetime(2026, 2, 2, tzinfo=UTC), False),
         ("2026-12-10T08:30:00", datetime(2026, 12, 10, 8, 30, tzinfo=UTC), False),  # no tz

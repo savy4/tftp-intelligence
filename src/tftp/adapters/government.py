@@ -14,7 +14,8 @@ from urllib.parse import urlencode
 
 import psycopg
 
-from tftp.adapters.base import HTTP, AdapterError, check_status, run_collector
+from tftp.adapters import base
+from tftp.adapters.base import AdapterError, check_status, run_collector
 from tftp.config import Settings
 from tftp.dates import parse_date, resolve_published
 from tftp.dispatch import AdapterResult
@@ -86,7 +87,7 @@ def _collect_federal_register(
     items: list[NormalizedItem] = []
     for term in terms:
         url = federal_register_url(term, since)
-        res = HTTP.get(url, headers={"Accept": "application/json"})
+        res = base.HTTP.get(url, headers={"Accept": "application/json"})
         check_status(res, FEDERAL_REGISTER_URL)
         items += parse_federal_register(_json(res.content), now)
     return items
@@ -162,7 +163,7 @@ def _collect_edgar(
     if not settings.sec_edgar_user_agent:
         raise AdapterError("SEC requires SEC_EDGAR_USER_AGENT (name and contact email)")
     url = EDGAR_SUBMISSIONS.format(cik=cik.zfill(10))
-    res = HTTP.get(
+    res = base.HTTP.get(
         url, headers={"User-Agent": settings.sec_edgar_user_agent, "Accept": "application/json"}
     )
     check_status(res, url)
@@ -262,7 +263,7 @@ def _collect_usaspending(
     if not recipients:
         raise AdapterError("usaspending_api source needs config.recipients")
     since = now - timedelta(days=int(config.get("lookback_days", 30)))
-    res = HTTP.request("POST", USASPENDING_URL, json=usaspending_body(recipients, since, now))
+    res = base.HTTP.request("POST", USASPENDING_URL, json=usaspending_body(recipients, since, now))
     check_status(res, USASPENDING_URL)
     return parse_usaspending(_json(res.content), now)
 
@@ -335,7 +336,7 @@ def _collect_sam(
     since = now - timedelta(days=int(config.get("lookback_days", 7)))
     items: list[NormalizedItem] = []
     for term in terms:
-        res = HTTP.get(sam_url(key, term, since, now), headers={"Accept": "application/json"})
+        res = base.HTTP.get(sam_url(key, term, since, now), headers={"Accept": "application/json"})
         check_status(res, SAM_URL)  # never echo the URL: it carries the API key
         items += parse_sam(_json(res.content), now)
     return items

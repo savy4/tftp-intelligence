@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from tftp.adapters import government, rss, webpage
+from tftp.adapters import government, q4, rss, webpage
 from tftp.adapters.base import Collector
 from tftp.dispatch import Adapter
 
 ADAPTERS: dict[str, Adapter] = {
     "rss": rss.rss_adapter,
     "webpage": webpage.webpage_adapter,
+    "q4_press_api": q4.q4_press_adapter,
     "federal_register_api": government.federal_register_adapter,
     "sec_edgar": government.sec_edgar_adapter,
     "usaspending_api": government.usaspending_adapter,
@@ -19,6 +20,7 @@ ADAPTERS: dict[str, Adapter] = {
 COLLECTORS: dict[str, Collector] = {
     "rss": rss._collect,
     "webpage": webpage._collect,
+    "q4_press_api": q4._collect,
     "federal_register_api": government._collect_federal_register,
     "sec_edgar": government._collect_edgar,
     "usaspending_api": government._collect_usaspending,

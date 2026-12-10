@@ -471,12 +471,13 @@ x_searches:
 
 direct_sources:
   # Every entry is disabled until `tftp sources test <key>` shows it parses correctly.
-  # URLs marked VERIFY are best guesses from Milestone 0/2 research and have not
-  # been fetched successfully yet (the build environment has no access to them).
+  # Live-tested OK on 10 Dec 2026: flock_newsroom, palantir_ir_news, federal_register,
+  # usaspending, media_404, eff_updates. Not yet tested: palantir_edgar (needs
+  # SEC_EDGAR_USER_AGENT; CIK still to VERIFY) and sam_gov (needs SAM_GOV_API_KEY).
 
-  # Flock's newsroom mixes its own blog posts with links to outside coverage, is not in
-  # date order, and its newest item (checked Dec 2026) was from Feb 2026. Low value on
-  # its own; press releases go out via GlobeNewswire.
+  # Flock's newsroom links to its own /blog/ posts (live-tested 10 Dec 2026: works) plus
+  # outside coverage. Flock has no blog RSS. A GlobeNewswire feed was tried and dropped:
+  # the guessed URL returned HTTP 400 and the site blocks non-browser clients (403).
   - id: flock_newsroom
     type: webpage
     url: https://www.flocksafety.com/press-center
@@ -484,19 +485,13 @@ direct_sources:
     interval_min: 60
     link_pattern: 'flocksafety\.com/blog/'
     max_detail_fetches: 5
-  - id: flock_globenewswire  # VERIFY feed URL
-    type: rss
-    url: https://www.globenewswire.com/RssFeed/organization/Flock%20Safety
-    entity: flock
-    interval_min: 15
-    publisher: GlobeNewswire
-  - id: palantir_ir_news  # VERIFY link pattern
-    type: webpage
-    url: https://investors.palantir.com/news
+  # investors.palantir.com/news is rendered by JavaScript; its press releases come
+  # from a public Q4 JSON feed. Live-tested 10 Dec 2026: 58 releases for 2026.
+  - id: palantir_ir_news
+    type: q4_press_api
+    url: https://investors.palantir.com
     entity: palantir
     interval_min: 15
-    link_pattern: 'investors\.palantir\.com/news-details/'
-    max_detail_fetches: 5
   - id: palantir_edgar  # VERIFY CIK
     type: sec_edgar
     cik: "0001321655"

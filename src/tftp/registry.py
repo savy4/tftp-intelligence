@@ -99,6 +99,7 @@ class XSearch(_Base):
 DirectType = Literal[
     "rss",
     "webpage",
+    "q4_press_api",
     "sec_edgar",
     "federal_register_api",
     "usaspending_api",

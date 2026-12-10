@@ -21,6 +21,7 @@ CONFLICT_THRESHOLD = timedelta(hours=24)
 
 _DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _US_DATE = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})$")
+_US_DATETIME = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$")
 _MONTH_NAME = re.compile(r"^(?P<mon>[A-Za-z]{3,9})\.?\s+(?P<day>\d{1,2}),?\s+(?P<year>\d{4})$")
 
 
@@ -58,6 +59,17 @@ def parse_date(raw: object) -> ParsedDate | None:
         month, day, year = (int(x) for x in m.groups())
         try:
             return ParsedDate(datetime(year, month, day, tzinfo=UTC), precise=False)
+        except ValueError:
+            return None
+    m = _US_DATETIME.match(text)
+    if m:
+        month, day, year, hour, minute = (int(x) for x in m.groups()[:5])
+        second = int(m.group(6) or 0)
+        try:
+            # No timezone given: keep the clock time but mark it imprecise.
+            return ParsedDate(
+                datetime(year, month, day, hour, minute, second, tzinfo=UTC), precise=False
+            )
         except ValueError:
             return None
     m = _MONTH_NAME.match(text)
