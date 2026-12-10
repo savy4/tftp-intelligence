@@ -6,7 +6,7 @@ TFTP Intelligence Engine: a private surveillance-news lead finder for The Free T
 ## Milestone gates
 - Work one milestone at a time. Stop and get Matt's approval before starting the next milestone, before any deployment, and before any paid API usage.
 - At each milestone: run tests, report actual results, list changed files and remaining limitations. Never claim success you did not observe.
-- Current state: Milestone 0 done. Milestone 1 not approved yet.
+- Current state: Milestone 0 done. Milestone 1 approved by Matt (10 Dec 2026) and in review as a PR. Milestone 2 not approved yet.
 
 ## Hard rules
 - No public publishing of any kind. Telegram delivery only to private channels, and only when `DRY_RUN=false` and `NOTIFICATIONS_ENABLED=true` have been approved.
@@ -35,4 +35,5 @@ TFTP Intelligence Engine: a private surveillance-news lead finder for The Free T
 - Python 3.12, uv, Ruff (lint + format), pytest, type hints throughout.
 - Plain SQL migrations in `migrations/`, numbered. No ORM.
 - Plain Postgres via psycopg 3; no Supabase-specific client APIs, so the DB host can change.
-- Run `uv run ruff check . && uv run pytest` before reporting a milestone.
+- Run `uv run ruff check . && uv run ruff format --check . && uv run pytest` (with `TEST_DATABASE_URL` set) before reporting a milestone.
+- `TEST_DATABASE_URL` is wiped by the test suite. Never point it at real data.

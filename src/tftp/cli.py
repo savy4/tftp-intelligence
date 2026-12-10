@@ -1,0 +1,171 @@
+"""Command-line interface: `tftp --help`."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from pydantic import ValidationError
+
+from tftp import db, registry
+from tftp import migrate as migrations
+from tftp.config import Settings
+from tftp.logs import configure_logging
+
+app = typer.Typer(
+    no_args_is_help=True,
+    help="TFTP Intelligence Engine",
+    pretty_exceptions_show_locals=False,  # never print locals (may hold secrets)
+)
+config_app = typer.Typer(no_args_is_help=True, help="Configuration")
+sources_app = typer.Typer(no_args_is_help=True, help="Source registry")
+app.add_typer(config_app, name="config")
+app.add_typer(sources_app, name="sources")
+
+RegistryPath = Annotated[Path, typer.Option("--file", help="Registry YAML")]
+
+
+def _settings() -> Settings:
+    try:
+        settings = Settings()
+    except ValidationError as exc:
+        typer.secho(f"Invalid configuration:\n{exc}", fg="red", err=True)
+        raise typer.Exit(2) from exc
+    configure_logging(settings.log_level, settings.secret_values())
+    return settings
+
+
+@config_app.command("validate")
+def config_validate(
+    file: RegistryPath = registry.DEFAULT_PATH,
+) -> None:
+    """Validate environment settings and the source registry."""
+    settings = _settings()
+    typer.echo("Settings: OK")
+    for w in settings.warnings():
+        typer.secho(f"  warning: {w}", fg="yellow")
+    switches = {
+        "DRY_RUN": settings.dry_run,
+        "NOTIFICATIONS_ENABLED": settings.notifications_enabled,
+        "X_API_ENABLED": settings.x_api_enabled,
+        "X_KEYWORD_SEARCH_ENABLED": settings.x_keyword_search_enabled,
+        "PAID_SEARCH_ENABLED": settings.paid_search_enabled,
+        "AI_ANALYSIS_ENABLED": settings.ai_analysis_enabled,
+        "X_CONTENT_TO_AI_ENABLED": settings.x_content_to_ai_enabled,
+    }
+    for name, value in switches.items():
+        typer.echo(f"  {name}={str(value).lower()}")
+    try:
+        reg = registry.load_registry(file)
+    except (ValidationError, OSError) as exc:
+        typer.secho(f"Registry invalid:\n{exc}", fg="red", err=True)
+        raise typer.Exit(2) from exc
+    enabled = sum(s.enabled for s in reg.all_sources())
+    typer.echo(
+        f"Registry: OK ({len(reg.x_accounts)} X accounts, {len(reg.x_searches)} X searches, "
+        f"{len(reg.direct_sources)} direct sources; {enabled} enabled)"
+    )
+
+
+@app.command("migrate")
+def migrate_cmd(
+    status: Annotated[bool, typer.Option("--status", help="Only list pending")] = False,
+) -> None:
+    """Apply pending SQL migrations."""
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        if status:
+            pend = migrations.pending(conn)
+            typer.echo("Pending: " + (", ".join(pend) if pend else "none"))
+            return
+        applied = migrations.migrate(conn)
+    typer.echo("Applied: " + (", ".join(applied) if applied else "nothing (up to date)"))
+
+
+@sources_app.command("sync")
+def sources_sync(file: RegistryPath = registry.DEFAULT_PATH) -> None:
+    """Sync the YAML registry into the database (idempotent)."""
+    settings = _settings()
+    reg = registry.load_registry(file)
+    with db.connect(settings.require_database_url()) as conn:
+        result = registry.sync_registry(conn, reg)
+    typer.echo(
+        f"Synced: {result.inserted} inserted, {result.updated} updated, {result.retired} retired"
+    )
+
+
+@sources_app.command("list")
+def sources_list(
+    enabled_only: Annotated[bool, typer.Option("--enabled")] = False,
+) -> None:
+    """List sources in the database."""
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        rows = conn.execute(
+            """
+            SELECT key, source_type, enabled, priority, interval_min, failure_count,
+                   last_success_at, next_due_at
+            FROM sources WHERE in_registry AND (NOT %s OR enabled)
+            ORDER BY enabled DESC, priority DESC, key
+            """,
+            (enabled_only,),
+        ).fetchall()
+    for r in rows:
+        flag = "on " if r["enabled"] else "off"
+        last = r["last_success_at"].isoformat(timespec="minutes") if r["last_success_at"] else "-"
+        typer.echo(
+            f"{flag} {r['priority']:>3} {r['interval_min']:>5}m fail={r['failure_count']:<2} "
+            f"last={last:<22} {r['key']}"
+        )
+    typer.echo(f"{len(rows)} sources")
+
+
+@app.command("dispatch")
+def dispatch_cmd(
+    source_type: Annotated[
+        list[str] | None, typer.Option("--type", help="Only these source types")
+    ] = None,
+) -> None:
+    """Run one dispatcher cycle (what the scheduled job runs)."""
+    from tftp.dispatch import dispatch
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        summary = dispatch(conn, settings, source_types=source_type)
+    typer.echo(
+        f"leased={summary.leased} ok={summary.succeeded} partial={summary.partial} "
+        f"failed={summary.failed} skipped={summary.skipped}"
+        + (" (stopped for time)" if summary.stopped_for_time else "")
+    )
+    if summary.failed:
+        raise typer.Exit(1)
+
+
+@app.command("health")
+def health() -> None:
+    """Basic health: database reachable, migrations current, source status."""
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        pend = migrations.pending(conn)
+        if pend:
+            typer.secho(f"Pending migrations: {', '.join(pend)}", fg="yellow")
+            raise typer.Exit(1)
+        stats = conn.execute(
+            """
+            SELECT count(*) FILTER (WHERE enabled) AS enabled,
+                   count(*) FILTER (WHERE enabled AND failure_count > 0) AS failing,
+                   count(*) FILTER (WHERE lease_expires_at > now()) AS leased,
+                   max(last_success_at) AS last_success
+            FROM sources WHERE in_registry
+            """
+        ).fetchone()
+    typer.echo(
+        f"DB: OK, migrations current. Sources enabled={stats['enabled']} "
+        f"failing={stats['failing']} leased={stats['leased']} "
+        f"last_success={stats['last_success'] or '-'}"
+    )
+
+
+if __name__ == "__main__":
+    app()

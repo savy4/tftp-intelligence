@@ -6,7 +6,7 @@ It is not a public news digest and never autopublishes. No news means no alert.
 
 ## Status
 
-**Milestone 0 (plan) complete. Awaiting approval for Milestone 1.** There is no application code yet.
+**Milestone 1 (foundation) in review.** Config, migrations, registry sync, dispatcher skeleton, logging, tests and CI exist. No source adapters yet (Milestone 2), so the dispatcher leases due sources and records them as skipped.
 
 - Original brief: [TFTP-Intelligence-Action-Plan.md](TFTP-Intelligence-Action-Plan.md)
 - Reviewed plan, architecture, schema, costs and compliance notes: [docs/implementation-plan.md](docs/implementation-plan.md)
@@ -40,15 +40,32 @@ Everything that costs money or sends messages is off by default. See [.env.examp
 | `AI_ANALYSIS_ENABLED` | `false` | Any OpenAI call |
 | `X_CONTENT_TO_AI_ENABLED` | `false` | Sending X post text to OpenAI |
 
-## Setup (from Milestone 1)
+## Local setup
 
-1. Clone the private repo `tftp-intelligence`.
-2. Install uv, then `uv sync`.
-3. `cp .env.example .env` and fill in `DATABASE_URL`.
-4. `uv run tftp migrate` then `uv run tftp sources sync`.
-5. `uv run pytest` (tests never call paid APIs).
+1. Install [uv](https://docs.astral.sh/uv/) and Docker.
+2. `uv sync`
+3. `docker compose up -d` (Postgres 16 with `tftp_dev` and a disposable `tftp_test`)
+4. `cp .env.example .env` and set `DATABASE_URL=postgresql://tftp:tftp@localhost:5432/tftp_dev`
+5. `uv run tftp config validate`
+6. `uv run tftp migrate` then `uv run tftp sources sync`
+7. `uv run tftp sources list`, `uv run tftp dispatch`, `uv run tftp health`
 
-Planned CLI: `tftp config validate`, `migrate`, `sources sync|list|test`, `dispatch`, `run --tier`, `process`, `alerts preview|deliver`, `telegram test`, `health`, `usage`.
+Tests: `TEST_DATABASE_URL=postgresql://tftp:tftp@localhost:5432/tftp_test uv run pytest`. The test database is wiped on every DB test, so never point it at real data. Without `TEST_DATABASE_URL`, DB tests are skipped. Tests never call external APIs.
+
+Lint: `uv run ruff check . && uv run ruff format --check .`
+
+## CLI
+
+| Command | What it does |
+|---|---|
+| `tftp config validate` | Check env settings, show safety switches, validate `config/sources.yaml` |
+| `tftp migrate [--status]` | Apply (or list) pending SQL migrations |
+| `tftp sources sync` | Upsert the YAML registry into the DB; keeps cursors and resolved IDs; retires removed sources |
+| `tftp sources list [--enabled]` | Show sources and their status |
+| `tftp dispatch [--type T]` | One scheduler cycle: lease due sources, run adapters within the time budget, exit |
+| `tftp health` | DB reachable, migrations current, source status |
+
+Planned later: `sources test`, `process`, `alerts preview|deliver`, `telegram test`, `usage`.
 
 ## Ownership
 
