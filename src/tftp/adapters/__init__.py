@@ -1,0 +1,26 @@
+"""Source adapters, keyed by source_type."""
+
+from __future__ import annotations
+
+from tftp.adapters import government, rss, webpage
+from tftp.adapters.base import Collector
+from tftp.dispatch import Adapter
+
+ADAPTERS: dict[str, Adapter] = {
+    "rss": rss.rss_adapter,
+    "webpage": webpage.webpage_adapter,
+    "federal_register_api": government.federal_register_adapter,
+    "sec_edgar": government.sec_edgar_adapter,
+    "usaspending_api": government.usaspending_adapter,
+    "sam_gov_api": government.sam_gov_adapter,
+}
+
+# The fetch-and-parse step of each adapter, without persistence (`tftp sources test`).
+COLLECTORS: dict[str, Collector] = {
+    "rss": rss._collect,
+    "webpage": webpage._collect,
+    "federal_register_api": government._collect_federal_register,
+    "sec_edgar": government._collect_edgar,
+    "usaspending_api": government._collect_usaspending,
+    "sam_gov_api": government._collect_sam,
+}
