@@ -100,8 +100,8 @@ Estimates, not quotes. All paid features start disabled. Ingesting *all* posts f
 | 1 | Foundation | Scaffold, config, migrations, CLI, registry sync, tests, CI, logging. Done (PR #1). |
 | 2 | Direct sources | RSS/webpage/government adapters, dates, document dedupe. Repeat runs create no duplicates; failures isolated. Done (PR #2); 9 free sources live-tested. |
 | 3 | X and AI | Timeline adapter, cursors, capped search, budgets, evidence, clustering, scoring. Mocked tests pass; live calls only with approval and caps. Done (PR #3); AI provider switched to Claude; no live paid calls yet. |
-| 4 | Telegram | Outbox, dry-run preview, private test delivery, pause, failure handling. In review; private test delivery waits on the bot and channel. |
-| 5 | Cloud | Railway dispatcher + Supabase; autonomous runs, leases, health report, cost caps verified. |
+| 4 | Telegram | Outbox, dry-run preview, private test delivery, pause, failure handling. Done (PR #5); test message delivered 10 Dec 2026. |
+| 5 | Cloud | Railway dispatcher + Supabase; autonomous runs, leases, health report, cost caps verified. In review; see `docs/deploy.md`. |
 | 6 | Pilot | ~2 weeks with staff; measure usefulness, freshness, duplicates, misses, cost. |
 | 7 | Workflow | Sheets registry, Telegram claims/feedback, Jason coordination. |
 | 8 | Expansion | More companies/topics, briefs, optional dashboard, draft-only WordPress. |
@@ -132,12 +132,21 @@ Estimates, not quotes. All paid features start disabled. Ingesting *all* posts f
 - Admin notices (to Matt's chat, once each): budget cap reached, ambiguous or failed alerts, sources failing 3+ times.
 - `telegram.py`: sendMessage only; the token never appears in errors or logs.
 
+### Milestone 5 as built
+
+- `tftp run` is the scheduled job: migrate (advisory lock), sync the registry, dispatch, process, queue and deliver alerts, admin notices, record the run, and the daily health report (once per UTC day at or after `HEALTH_REPORT_HOUR_UTC`). It exits 0 when individual sources fail; those go to admin notices and the report.
+- `Dockerfile` (python:3.12-slim + uv, non-root, no baked secrets). CI builds the image and checks that it refuses to start without configuration.
+- Railway config-as-code (`railway.json`) is deprecated for new services, so the Cron Schedule (`*/5 * * * *`) and Restart Policy (Never) are set in the dashboard (`docs/deploy.md`).
+- Supabase: session pooler (IPv4, keeps session locks). The transaction pooler (port 6543) is rejected by config validation.
+- Daily report: last run (flags a gap over 30 minutes), delivery mode, paid switches, sources enabled/failing/stale, 24 h item and lane counts, alerts, spend against caps, problems.
+- The 8 live-tested free sources are enabled in `config/sources.yaml`; X accounts and searches stay disabled.
+
 ## 10. Manual setup by milestone
 
 - M1: private GitHub repo `tftp-intelligence`; Supabase project and pooler connection string (or a local Docker Postgres for development first).
 - M3: X developer app, bearer token, small credit balance, spending limit set, auto-recharge off. Anthropic API key and a monthly spend limit in the Claude Console.
 - M4: Telegram bot via BotFather, private test channel, bot as admin, channel IDs; Matt's chat ID for admin alerts.
-- M5: Railway project and budget.
+- M5: Supabase project (session pooler string); Railway project from the GitHub repo with Cron Schedule, Restart Policy Never and the variables in `docs/deploy.md`.
 
 ## Sources
 

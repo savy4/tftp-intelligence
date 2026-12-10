@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     alert_max_age_hours: int = Field(default=12, ge=1)
     alert_timezone: str = "America/New_York"
     delivery_max_attempts: int = Field(default=3, ge=1, le=10)
+    # Daily admin health report, sent on the first run at or after this UTC hour.
+    health_report_hour_utc: int = Field(default=13, ge=0, le=23)
 
     # Government APIs
     sam_gov_api_key: SecretStr | None = None
@@ -167,6 +169,11 @@ class Settings(BaseSettings):
             ZoneInfo(self.alert_timezone)
         except (ZoneInfoNotFoundError, ValueError):
             out.append(f"ALERT_TIMEZONE is not a known time zone: {self.alert_timezone!r}")
+        if self.database_url and ":6543/" in self.database_url.get_secret_value():
+            out.append(
+                "DATABASE_URL points at Supabase's transaction pooler (port 6543); use the "
+                "session pooler (port 5432), which keeps session locks and prepared statements"
+            )
         if self.breaking_window_hours > self.standard_window_hours:
             out.append("BREAKING_WINDOW_HOURS cannot exceed STANDARD_WINDOW_HOURS")
         return out

@@ -237,6 +237,59 @@ def _run_outbox(conn: psycopg.Connection, settings: Settings) -> str:
     )
 
 
+@app.command("run")
+def run_cmd() -> None:
+    """The scheduled job: migrate, sync the registry, collect, process, deliver, report.
+
+    Exits 0 even when individual sources fail (failures go to admin notices and the
+    daily report); exits non-zero only if the run itself cannot proceed.
+    """
+    import logging
+
+    from tftp.adapters import ADAPTERS
+    from tftp.adapters.base import utcnow
+    from tftp.dispatch import dispatch
+    from tftp.health import build_report, maybe_send_daily_report, record_run
+    from tftp.pipeline import process
+
+    settings = _settings()
+    log = logging.getLogger("tftp.run")
+    reg = registry.load_registry(registry.DEFAULT_PATH)
+    with db.connect(settings.require_database_url()) as conn:
+        applied = migrations.migrate(conn)
+        synced = registry.sync_registry(conn, reg)
+        summary = dispatch(conn, settings, adapters=ADAPTERS)
+        processed = None if summary.stopped_for_time else process(conn, settings)
+        delivered = _run_outbox(conn, settings)
+        now = utcnow()
+        record_run(
+            conn,
+            now,
+            {
+                "leased": summary.leased,
+                "ok": summary.succeeded,
+                "failed": summary.failed,
+                "processed": processed.processed if processed else 0,
+            },
+        )
+        reported = maybe_send_daily_report(conn, settings, now)
+        if reported:
+            log.info("health.report", extra={"text": build_report(conn, settings, now).text})
+    if applied:
+        typer.echo("Applied migrations: " + ", ".join(applied))
+    typer.echo(
+        f"Registry: {synced.inserted} new, {synced.updated} updated, {synced.retired} retired"
+    )
+    typer.echo(
+        f"leased={summary.leased} ok={summary.succeeded} partial={summary.partial} "
+        f"failed={summary.failed} skipped={summary.skipped}"
+        + (" (stopped for time)" if summary.stopped_for_time else "")
+    )
+    if processed is not None:
+        _echo_process(processed)
+    typer.echo(delivered + (" health_report=sent" if reported else ""))
+
+
 @app.command("process")
 def process_cmd(
     limit: Annotated[int | None, typer.Option(help="Max items this run")] = None,
@@ -427,10 +480,20 @@ def telegram_test(
 
 
 @app.command("health")
-def health() -> None:
+def health(
+    report: Annotated[
+        bool, typer.Option("--report", help="Print the daily admin report (sends nothing)")
+    ] = False,
+) -> None:
     """Basic health: database reachable, migrations current, source status."""
     settings = _settings()
     with db.connect(settings.require_database_url()) as conn:
+        if report:
+            from tftp.adapters.base import utcnow
+            from tftp.health import build_report
+
+            typer.echo(build_report(conn, settings, utcnow()).text)
+            return
         pend = migrations.pending(conn)
         if pend:
             typer.secho(f"Pending migrations: {', '.join(pend)}", fg="yellow")

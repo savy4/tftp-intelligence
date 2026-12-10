@@ -7,11 +7,24 @@ from pydantic import ValidationError
 from tftp import registry
 from tftp.registry import Registry, load_registry, sync_registry
 
+LIVE_TESTED = {
+    "flock_newsroom",
+    "palantir_ir_news",
+    "palantir_edgar",
+    "federal_register",
+    "usaspending",
+    "sam_gov",
+    "media_404",
+    "eff_updates",
+}
 
-def test_shipped_registry_is_valid_and_fully_disabled():
+
+def test_shipped_registry_x_disabled_only_tested_sources_enabled():
     reg = load_registry()
     assert len(reg.x_accounts) == 54
-    assert not any(s.enabled for s in reg.all_sources())
+    assert not any(a.enabled for a in reg.x_accounts)  # need Matt's approval first
+    assert not any(q.enabled for q in reg.x_searches)
+    assert {d.id for d in reg.direct_sources if d.enabled} == LIVE_TESTED
     assert all(a.user_id is None for a in reg.x_accounts)
 
 
@@ -68,7 +81,8 @@ def test_sync_is_idempotent(conn):
     assert second.inserted == 0
     assert second.updated == len(reg.all_sources())
     assert conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"] == count
-    assert conn.execute("SELECT count(*) AS n FROM sources WHERE enabled").fetchone()["n"] == 0
+    enabled = conn.execute("SELECT count(*) AS n FROM sources WHERE enabled").fetchone()["n"]
+    assert enabled == len(LIVE_TESTED)
 
 
 @pytest.mark.db
