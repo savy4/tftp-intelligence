@@ -473,7 +473,7 @@ direct_sources:
   # Every entry is disabled until `tftp sources test <key>` shows it parses correctly.
   # Live-tested OK on 10 Dec 2026: flock_newsroom, palantir_ir_news, federal_register,
   # usaspending, media_404, eff_updates, palantir_edgar (needs SEC_EDGAR_USER_AGENT set
-  # in the environment). Not yet tested: sam_gov (needs SAM_GOV_API_KEY).
+  # in the environment), sam_gov (key works; search terms revised, see below).
 
   # Flock's newsroom links to its own /blog/ posts (live-tested 10 Dec 2026: works) plus
   # outside coverage. Flock has no blog RSS. A GlobeNewswire feed was tried and dropped:
@@ -509,9 +509,13 @@ direct_sources:
     recipients: ["Palantir", "Flock Group"]
     interval_min: 1440
     lookback_days: 30
+  # SAM.gov matches words in notice titles only. Live test (10 Dec 2026): the key works,
+  # but "Palantir", "Flock Safety" and "license plate reader" matched nothing in a year,
+  # so search the words agencies actually put in solicitation titles.
   - id: sam_gov  # needs SAM_GOV_API_KEY
     type: sam_gov_api
-    terms: ["Palantir", "Flock Safety", "license plate reader"]
+    terms: ["license plate", "ALPR", "facial recognition", "biometric", "surveillance",
+            "cell-site simulator", "video analytics"]
     interval_min: 1440
     lookback_days: 7
   - id: media_404
