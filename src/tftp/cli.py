@@ -90,6 +90,31 @@ def migrate_cmd(
     typer.echo("Applied: " + (", ".join(applied) if applied else "nothing (up to date)"))
 
 
+items_app = typer.Typer(help="Collected items.", no_args_is_help=True)
+app.add_typer(items_app, name="items")
+
+
+@items_app.command("rescreen")
+def items_rescreen(
+    hours: Annotated[int, typer.Option(help="Items discovered in the last N hours")] = 24,
+    x_only: Annotated[bool, typer.Option(help="Only X posts")] = True,
+) -> None:
+    """Send items the keyword filter dropped back through processing (after a filter change)."""
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        cur = conn.execute(
+            """
+            UPDATE source_items SET status = 'new', reject_reason = NULL, claimed_at = NULL
+            WHERE status = 'screened_out' AND reject_reason = 'no topic or entity match'
+              AND discovered_at > now() - make_interval(hours => %s)
+              AND (NOT %s OR source_type LIKE 'x\\_%%')
+            """,
+            (hours, x_only),
+        )
+        conn.commit()
+    typer.echo(f"{cur.rowcount} items queued for processing again")
+
+
 @sources_app.command("sync")
 def sources_sync(file: RegistryPath = registry.DEFAULT_PATH) -> None:
     """Sync the YAML registry into the database (idempotent)."""

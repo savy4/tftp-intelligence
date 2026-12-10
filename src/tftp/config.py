@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     paid_search_enabled: bool = False
     ai_analysis_enabled: bool = False
     x_content_to_ai_enabled: bool = False
+    # Let Claude's cheap screen judge every X post instead of the free keyword filter
+    # first (keywords missed a Citizen Lab spyware thread on 10 Dec 2026). Needs AI and
+    # X_CONTENT_TO_AI_ENABLED; otherwise the keyword filter still applies.
+    ai_screen_all_x: bool = True
 
     # X API
     x_api_bearer_token: SecretStr | None = None

@@ -17,6 +17,8 @@ topics:
   surveillance_general: ["surveillance", "mass surveillance", "warrantless", "fourth amendment", "drone as first responder", "dfr program", "cell-site simulator", "stingray", "geofence warrant"]
   legislation: ["privacy bill", "privacy act", "surveillance ordinance", "ccops", "moratorium", "ban on facial recognition", "section 702", "fisa"]
   contracts: ["contract", "procurement", "rfp", "solicitation", "awarded", "city council", "pilot program", "agreement with"]
+  spyware: ["spyware", "paragon", "graphite spyware", "nso group", "pegasus", "zero-click", "zero click", "predator spyware", "intellexa", "stalkerware", "phone hacking", "hacked phone", "phone was hacked", "cellebrite", "graykey", "phone extraction", "forensic extraction", "commercial surveillance"]
+  surveillance_vendors: ["anduril", "axon", "motorola solutions", "shotspotter", "soundthinking", "fog reveal", "fog data science", "babel street", "dataminr", "skopenow", "shadowdragon", "penlink", "tangles", "cobwebs", "voyager labs", "peregrine"]
   community_resistance: ["deflock", "removed cameras", "cancel contract", "terminated contract", "residents oppose", "public comment"]
 
 # Items that match only these topics (and no entity or core surveillance topic) are
