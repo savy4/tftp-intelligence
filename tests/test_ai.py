@@ -200,3 +200,18 @@ def test_web_search_only_when_enabled_and_under_cap(conn, monkeypatch):
     # now 4 used; another 2 would exceed it
     ai.assess(conn, s, EVIDENCE, context="test", allow_web_search=True)
     assert "tools" not in mock.requests[2]
+
+
+def test_overlong_text_is_trimmed_not_rejected(conn, monkeypatch, s):
+    body = claude_message({"relevant": True, "reason": "x" * 900})
+    install_claude(monkeypatch, _always(body))
+    out = ai.screen(conn, s, EVIDENCE)
+    assert out.relevant is True and len(out.reason) == 500
+
+
+def test_validation_error_names_fields_without_text(conn, monkeypatch, s):
+    body = claude_message({"relevant": "maybe", "reason": "secret post text"})
+    install_claude(monkeypatch, _always(body))
+    with pytest.raises(ai.AIError, match=r"relevant: bool_parsing") as err:
+        ai.screen(conn, s, EVIDENCE)
+    assert "secret post text" not in str(err.value)

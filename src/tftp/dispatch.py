@@ -18,7 +18,7 @@ from typing import Any, Protocol
 
 import psycopg
 
-from tftp import leases
+from tftp import budget, leases
 from tftp.config import Settings
 
 log = logging.getLogger(__name__)
@@ -141,7 +141,8 @@ def dispatch(
 
         try:
             result = adapter(conn, source, settings)
-        except AdapterSkippedError as exc:
+        except (AdapterSkippedError, budget.BudgetExceededError) as exc:
+            # A spending cap is not a source failure: no backoff, no failure count.
             conn.rollback()
             _finish_run(conn, run_id, "skipped", error=str(exc))
             leases.release_success(conn, source["id"], owner)

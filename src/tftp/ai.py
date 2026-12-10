@@ -18,7 +18,8 @@ from typing import Any, Literal
 
 import anthropic
 import psycopg
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from annotated_types import MaxLen
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from tftp import budget
 from tftp.config import Settings
@@ -50,7 +51,27 @@ def make_client(settings: Settings) -> anthropic.Anthropic:
 
 
 class _Strict(BaseModel):
+    """Extra keys are an error; overlong text or lists are trimmed, not rejected.
+
+    Length limits are not sent to the API (see `_schema`), so the model sometimes writes
+    a longer reason or summary than we store. Trimming keeps the answer; types, enums
+    and score ranges are still enforced strictly.
+    """
+
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _trim_to_max_length(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        for name, info in cls.model_fields.items():
+            limit = next((m.max_length for m in info.metadata if isinstance(m, MaxLen)), None)
+            value = data.get(name)
+            if limit is not None and isinstance(value, str | list) and len(value) > limit:
+                data[name] = value[:limit]
+        return data
 
 
 class ScreenOutput(_Strict):
@@ -291,7 +312,14 @@ def screen(
     try:
         return ScreenOutput.model_validate(result.data)
     except ValidationError as exc:
-        raise AIError(f"screen output failed validation: {exc.error_count()} errors") from exc
+        raise AIError(f"screen output failed validation: {_error_fields(exc)}") from exc
+
+
+def _error_fields(exc: ValidationError) -> str:
+    """Field paths and error types only: never the model's text, which may echo input."""
+    return "; ".join(
+        f"{'.'.join(str(p) for p in e['loc']) or '(root)'}: {e['type']}" for e in exc.errors()
+    )
 
 
 def web_search_calls_today(conn: psycopg.Connection) -> int:
@@ -352,7 +380,7 @@ def assess(
     try:
         parsed = Assessment.model_validate(result.data)
     except ValidationError as exc:
-        raise AIError(f"assessment failed validation: {exc.error_count()} errors") from exc
+        raise AIError(f"assessment failed validation: {_error_fields(exc)}") from exc
     checked, dropped = verify_references(parsed, evidence)
     return ValidatedAssessment(checked, dropped, settings.anthropic_analysis_model, result.cost)
 
