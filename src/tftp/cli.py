@@ -20,8 +20,10 @@ app = typer.Typer(
 )
 config_app = typer.Typer(no_args_is_help=True, help="Configuration")
 sources_app = typer.Typer(no_args_is_help=True, help="Source registry")
+x_app = typer.Typer(no_args_is_help=True, help="X API utilities (paid)")
 app.add_typer(config_app, name="config")
 app.add_typer(sources_app, name="sources")
+app.add_typer(x_app, name="x")
 
 RegistryPath = Annotated[Path, typer.Option("--file", help="Registry YAML")]
 
@@ -179,17 +181,110 @@ def dispatch_cmd(
     """Run one dispatcher cycle (what the scheduled job runs)."""
     from tftp.adapters import ADAPTERS
     from tftp.dispatch import dispatch
+    from tftp.pipeline import process
 
     settings = _settings()
     with db.connect(settings.require_database_url()) as conn:
         summary = dispatch(conn, settings, adapters=ADAPTERS, source_types=source_type)
+        processed = None if summary.stopped_for_time else process(conn, settings)
     typer.echo(
         f"leased={summary.leased} ok={summary.succeeded} partial={summary.partial} "
         f"failed={summary.failed} skipped={summary.skipped}"
         + (" (stopped for time)" if summary.stopped_for_time else "")
     )
+    if processed is not None:
+        _echo_process(processed)
     if summary.failed:
         raise typer.Exit(1)
+
+
+def _echo_process(p: object) -> None:
+    from tftp.pipeline import ProcessSummary
+
+    assert isinstance(p, ProcessSummary)
+    lanes = ", ".join(f"{k}={v}" for k, v in sorted(p.lanes.items())) or "none"
+    typer.echo(
+        f"processed={p.processed} screened_out={p.screened_out} ai={p.assessed_ai} "
+        f"deterministic={p.assessed_deterministic} ai_errors={p.ai_errors} "
+        f"new_events={p.new_events} follow_ups={p.material_changes} lanes: {lanes}"
+        + (" (AI budget reached)" if p.budget_stopped else "")
+    )
+
+
+@app.command("process")
+def process_cmd(
+    limit: Annotated[int | None, typer.Option(help="Max items this run")] = None,
+) -> None:
+    """Screen and assess stored items into events (no fetching)."""
+    from tftp.pipeline import process
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        _echo_process(process(conn, settings, limit=limit))
+
+
+@app.command("usage")
+def usage_cmd() -> None:
+    """Paid-provider spend today and this month (UTC), against the caps."""
+    from tftp import budget
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        for provider in ("x", "openai"):
+            today, month = budget.spent(conn, provider)
+            caps = budget.caps_for(provider, settings)
+            typer.echo(
+                f"{provider:<7} today ${today:.4f} / ${caps.daily:.2f}   "
+                f"month ${month:.4f} / ${caps.monthly:.2f}"
+            )
+
+
+@x_app.command("resolve-ids")
+def x_resolve_ids(
+    yes: Annotated[bool, typer.Option("--yes", help="Confirm the paid lookup")] = False,
+) -> None:
+    """Look up stable user IDs for registry X accounts that lack one (paid, one batch).
+
+    Costs about X_PRICE_USER_READ per account found. Stores IDs in the database only.
+    """
+    from tftp.adapters import x
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        rows = conn.execute(
+            "SELECT id, handle FROM sources WHERE source_type = 'x_account' AND in_registry "
+            "AND external_id IS NULL ORDER BY handle"
+        ).fetchall()
+        if not rows:
+            typer.echo("All X accounts already have IDs.")
+            return
+        price = settings.x_price_user_read
+        if price is None:
+            typer.echo(f"{len(rows)} accounts to look up; set X_PRICE_USER_READ to see the cost.")
+        else:
+            typer.echo(f"{len(rows)} accounts to look up, est. ${len(rows) * price:.2f}")
+        if not yes:
+            typer.echo("Re-run with --yes to make the paid lookup.")
+            raise typer.Exit(1)
+        found = x.resolve_user_ids(conn, settings, [r["handle"] for r in rows])
+        for r in rows:
+            info = found.get(r["handle"].lower())
+            if info and "id" in info:
+                conn.execute(
+                    "UPDATE sources SET external_id = %s, updated_at = now() WHERE id = %s",
+                    (info["id"], r["id"]),
+                )
+                note = " (PROTECTED: not public)" if info["protected"] else ""
+                renamed = (
+                    ""
+                    if info["username"].lower() == r["handle"].lower()
+                    else (f" (now @{info['username']})")
+                )
+                typer.echo(f"ok      @{r['handle']} -> {info['id']}{renamed}{note}")
+            else:
+                reason = (info or {}).get("error", "not found")
+                typer.echo(f"MISSING @{r['handle']}: {reason}")
+        conn.commit()
 
 
 @app.command("health")

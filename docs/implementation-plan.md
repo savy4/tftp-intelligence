@@ -96,10 +96,10 @@ Estimates, not quotes. All paid features start disabled. Ingesting *all* posts f
 
 | # | Milestone | Gate |
 |---|---|---|
-| 0 | Plan | This document. Done; awaiting approval for M1. |
-| 1 | Foundation | Scaffold, config, migrations, CLI, registry sync, tests, CI, logging. Local runs and migrations pass; no external model calls. |
-| 2 | Direct sources | RSS/webpage/government adapters, dates, document dedupe. Repeat runs create no duplicates; failures isolated. |
-| 3 | X and AI | Timeline adapter, cursors, capped search, budgets, evidence, clustering, scoring. Mocked tests pass; live calls only with approval and caps. |
+| 0 | Plan | This document. Done. |
+| 1 | Foundation | Scaffold, config, migrations, CLI, registry sync, tests, CI, logging. Done (PR #1). |
+| 2 | Direct sources | RSS/webpage/government adapters, dates, document dedupe. Repeat runs create no duplicates; failures isolated. Done (PR #2); 9 free sources live-tested. |
+| 3 | X and AI | Timeline adapter, cursors, capped search, budgets, evidence, clustering, scoring. Mocked tests pass; live calls only with approval and caps. In review (PR #3); no live paid calls yet. |
 | 4 | Telegram | Outbox, dry-run preview, private test delivery, pause, failure handling. |
 | 5 | Cloud | Railway dispatcher + Supabase; autonomous runs, leases, health report, cost caps verified. |
 | 6 | Pilot | ~2 weeks with staff; measure usefulness, freshness, duplicates, misses, cost. |
@@ -116,6 +116,14 @@ Estimates, not quotes. All paid features start disabled. Ingesting *all* posts f
 6. Structured JSON logging with secret redaction.
 7. Tests: config validation, migrations against a local Postgres (Docker), registry sync idempotency, lease contention.
 8. GitHub Actions: Ruff + pytest with a Postgres service.
+
+### Milestone 3 as built
+
+- `budget.py`: every paid call reserves its worst-case cost first (per-provider lock; daily and monthly caps include open reservations), then records the actual cost. A cap hit is noted once per day for the M4 admin alert.
+- X (`adapters/x.py`): timelines by stable user ID and capped recent search. No expansions. First run of an account fetches one small page; later runs page with `since_id`, persisting each page and saving the continuation token before the next request, so a crash resumes without re-buying posts. Reposts, replies and quotes are configurable. Search has its own daily post cap.
+- AI (`ai.py`): Responses API with a strict JSON schema and `store: false`. Evidence is wrapped as untrusted data. Invented evidence IDs and quotes not found verbatim are dropped and lower the evidence score. Web search only when paid search is enabled, within a daily call cap, and only for breaking-eligible items.
+- Pipeline (`pipeline.py`): free keyword screen (`config/topics.yaml`), then freshness, then AI (if enabled, worthwhile, and for X posts only with `X_CONTENT_TO_AI_ENABLED`), otherwise a deterministic assessment that cannot reach breaking. A budget stop or AI error falls back to deterministic scoring and keeps going.
+- Events (`events.py`): cluster by shared document/contract keys, then same entity plus similar title within 72 h. Moving forward along proposed→solicited→awarded→modified→spent (or filed→ruled) bumps the event version for a follow-up alert.
 
 ## 10. Manual setup by milestone
 

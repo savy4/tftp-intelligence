@@ -40,12 +40,25 @@ class Settings(BaseSettings):
     x_include_quotes: bool = True
     x_search_max_results: int = Field(default=10, ge=10, le=100)
     x_search_daily_post_cap: int = Field(default=60, ge=0)
+    x_timeline_max_pages_per_run: int = Field(default=3, ge=1, le=20)
+    x_timeline_page_size: int = Field(default=20, ge=5, le=100)
+    # Prices are configuration, not code: verify in the X Developer Console.
+    x_price_post_read: Decimal | None = None
+    x_price_user_read: Decimal | None = None
 
     # OpenAI (model names are configuration, never code)
     openai_api_key: SecretStr | None = None
     openai_screen_model: str | None = None
     openai_analysis_model: str | None = None
     openai_web_search_daily_call_cap: int = Field(default=10, ge=0)
+    openai_max_output_tokens: int = Field(default=1200, ge=100, le=8000)
+    # USD per 1M tokens and per web search call; verify on OpenAI's pricing page.
+    openai_screen_input_per_m: Decimal | None = None
+    openai_screen_output_per_m: Decimal | None = None
+    openai_analysis_input_per_m: Decimal | None = None
+    openai_analysis_output_per_m: Decimal | None = None
+    openai_web_search_per_call: Decimal | None = None
+    process_batch_size: int = Field(default=50, ge=1, le=500)
 
     # Telegram
     telegram_bot_token: SecretStr | None = None
@@ -92,6 +105,10 @@ class Settings(BaseSettings):
             out.append("X_KEYWORD_SEARCH_ENABLED requires X_API_ENABLED")
         if self.x_api_enabled and not self.x_api_bearer_token:
             out.append("X_API_ENABLED requires X_API_BEARER_TOKEN")
+        if self.x_api_enabled and (
+            self.x_price_post_read is None or self.x_price_user_read is None
+        ):
+            out.append("X_API_ENABLED requires X_PRICE_POST_READ and X_PRICE_USER_READ")
         if self.x_content_to_ai_enabled and not self.ai_analysis_enabled:
             out.append("X_CONTENT_TO_AI_ENABLED requires AI_ANALYSIS_ENABLED")
         if self.paid_search_enabled and not self.ai_analysis_enabled:
