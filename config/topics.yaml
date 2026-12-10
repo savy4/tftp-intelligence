@@ -1,0 +1,24 @@
+# Topic screening: deterministic and free. An item must match at least one topic
+# keyword (case-insensitive, whole words/phrases) to reach any AI call.
+# Expand through configuration. Entities are tracked separately for clustering.
+version: 1
+
+entities:
+  flock: ["flock safety", "flock group", "flock cameras", "flock camera", "flock alpr", "flocksafety", "deflock"]
+  palantir: ["palantir", "pltr", "gotham", "foundry", "palantir aip", "immigrationos"]
+
+topics:
+  alpr: ["alpr", "automated license plate", "license plate reader", "license plate readers", "license plate camera", "plate reader", "lpr camera"]
+  facial_recognition: ["facial recognition", "face recognition", "clearview", "face surveillance"]
+  biometric: ["biometric", "biometrics", "iris scan", "fingerprint database", "voiceprint"]
+  predictive_policing: ["predictive policing", "crime prediction", "real time crime center", "real-time crime center", "rtcc"]
+  data_sharing: ["data sharing", "data broker", "data brokers", "fusion center", "information sharing agreement", "ice access", "shared with ice"]
+  data_retention: ["data retention", "retention policy", "retained for", "deleted after"]
+  surveillance_general: ["surveillance", "mass surveillance", "warrantless", "fourth amendment", "drone as first responder", "dfr program", "cell-site simulator", "stingray", "geofence warrant"]
+  legislation: ["privacy bill", "privacy act", "surveillance ordinance", "ccops", "moratorium", "ban on facial recognition", "section 702", "fisa"]
+  contracts: ["contract", "procurement", "rfp", "solicitation", "awarded", "city council", "pilot program", "agreement with"]
+  community_resistance: ["deflock", "removed cameras", "cancel contract", "terminated contract", "residents oppose", "public comment"]
+
+# Items that match only these topics (and no entity or core surveillance topic) are
+# screened out: "contracts" alone is too broad.
+weak_topics: ["contracts", "data_retention"]

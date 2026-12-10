@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tftp.adapters import government, q4, rss, webpage
+from tftp.adapters import government, q4, rss, webpage, x
 from tftp.adapters.base import Collector
 from tftp.dispatch import Adapter
 
@@ -14,6 +14,8 @@ ADAPTERS: dict[str, Adapter] = {
     "sec_edgar": government.sec_edgar_adapter,
     "usaspending_api": government.usaspending_adapter,
     "sam_gov_api": government.sam_gov_adapter,
+    "x_account": x.timeline_adapter,
+    "x_search": x.search_adapter,
 }
 
 # The fetch-and-parse step of each adapter, without persistence (`tftp sources test`).

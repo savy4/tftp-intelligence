@@ -35,6 +35,10 @@ class AdapterResult:
     partial: bool = False  # True if stopped early; cursor holds continuation state
 
 
+class AdapterSkippedError(Exception):
+    """Raised by an adapter that is switched off by a safety setting (not a failure)."""
+
+
 class Adapter(Protocol):
     def __call__(
         self, conn: psycopg.Connection, source: dict[str, Any], settings: Settings
@@ -137,6 +141,12 @@ def dispatch(
 
         try:
             result = adapter(conn, source, settings)
+        except AdapterSkippedError as exc:
+            conn.rollback()
+            _finish_run(conn, run_id, "skipped", error=str(exc))
+            leases.release_success(conn, source["id"], owner)
+            summary.skipped += 1
+            continue
         except Exception as exc:  # isolate each source's failure
             conn.rollback()
             msg = f"{type(exc).__name__}: {exc}"

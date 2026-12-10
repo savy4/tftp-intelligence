@@ -6,7 +6,7 @@ It is not a public news digest and never autopublishes. No news means no alert.
 
 ## Status
 
-**Milestone 2 (direct sources) in review.** RSS/Atom, newsroom webpages, Federal Register, SEC EDGAR, USAspending and SAM.gov adapters store items with UTC dates, date confidence and document dedupe. All sources are still disabled: each must pass `tftp sources test` before it is turned on. X, AI and Telegram come in Milestones 3 and 4.
+**Milestone 3 (X and AI) in review.** Adds the official X API adapters (account timelines and capped keyword search), daily/monthly budget caps enforced before every paid call, OpenAI screening and structured assessment with evidence checks, event clustering with follow-up detection, and 100-point scoring with lanes. Everything paid is off by default and covered by mocked tests only; no live X or OpenAI call has been made yet. Telegram delivery comes in Milestone 4.
 
 - Original brief: [TFTP-Intelligence-Action-Plan.md](TFTP-Intelligence-Action-Plan.md)
 - Reviewed plan, architecture, schema, costs and compliance notes: [docs/implementation-plan.md](docs/implementation-plan.md)
@@ -65,8 +65,11 @@ Lint: `uv run ruff check . && uv run ruff format --check .`
 | `tftp sources test KEY` | Fetch and parse one source from the YAML (even if disabled) and print what it finds, with date confidence and freshness. Writes nothing. Refuses paid (X) sources |
 | `tftp dispatch [--type T]` | One scheduler cycle: lease due sources, run adapters within the time budget, exit |
 | `tftp health` | DB reachable, migrations current, source status |
+| `tftp process [--limit N]` | Screen, score and cluster new items into events (AI only if enabled and within budget). `dispatch` runs this after collecting |
+| `tftp usage` | Paid API spend today and this month against the caps |
+| `tftp x resolve-ids --yes` | One batched X user lookup (paid, about $0.01 per account) to store stable user IDs |
 
-Planned later: `process`, `alerts preview|deliver`, `telegram test`, `usage`.
+Planned later: `alerts preview|deliver`, `telegram test`.
 
 ## Ownership
 
