@@ -102,7 +102,8 @@ def _charset(headers: httpx.Headers) -> str:
     return "utf-8"
 
 
-def safe_get(
+def safe_request(
+    method: str,
     url: str,
     *,
     client: httpx.Client | None = None,
@@ -110,7 +111,13 @@ def safe_get(
     max_bytes: int = MAX_BYTES,
     max_redirects: int = MAX_REDIRECTS,
     headers: dict[str, str] | None = None,
+    json: object | None = None,
 ) -> FetchResult:
+    """Fetch `url` with SSRF checks on every hop, a size cap and a timeout.
+
+    Redirects of a non-GET request are followed with GET and no body (as browsers do
+    for 301/302/303).
+    """
     own_client = client is None
     client = client or httpx.Client(timeout=TIMEOUT_SEC, follow_redirects=False)
     req_headers = {"User-Agent": USER_AGENT, **(headers or {})}
@@ -118,9 +125,11 @@ def safe_get(
         current = url
         for _ in range(max_redirects + 1):
             check_url(current, resolver)
-            with client.stream("GET", current, headers=req_headers) as resp:
+            with client.stream(method, current, headers=req_headers, json=json) as resp:
                 if resp.is_redirect and "location" in resp.headers:
                     current = urljoin(current, resp.headers["location"])
+                    if resp.status_code in (301, 302, 303):
+                        method, json = "GET", None
                     continue
                 declared = resp.headers.get("content-length")
                 if declared and declared.isdigit() and int(declared) > max_bytes:
@@ -135,3 +144,7 @@ def safe_get(
     finally:
         if own_client:
             client.close()
+
+
+def safe_get(url: str, **kwargs) -> FetchResult:
+    return safe_request("GET", url, **kwargs)

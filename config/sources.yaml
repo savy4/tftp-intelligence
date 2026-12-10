@@ -470,43 +470,63 @@ x_searches:
     daily_post_cap: 30
 
 direct_sources:
-  # URLs located in Milestone 0 by search; feed formats are verified in Milestone 2.
+  # Every entry is disabled until `tftp sources test <key>` shows it parses correctly.
+  # Live-tested OK on 10 Dec 2026: flock_newsroom, palantir_ir_news, federal_register,
+  # usaspending, media_404, eff_updates, palantir_edgar (needs SEC_EDGAR_USER_AGENT set
+  # in the environment), sam_gov (key works; search terms revised, see below).
+
+  # Flock's newsroom links to its own /blog/ posts (live-tested 10 Dec 2026: works) plus
+  # outside coverage. Flock has no blog RSS. A GlobeNewswire feed was tried and dropped:
+  # the guessed URL returned HTTP 400 and the site blocks non-browser clients (403).
   - id: flock_newsroom
     type: webpage
-    url: https://flocksafety.com/press
+    url: https://www.flocksafety.com/press-center
     entity: flock
-    enabled: false
-    interval_min: 15
-  - id: flock_globenewswire
-    type: rss
-    url: https://www.globenewswire.com/en/search/organization/Flock%2520Safety
-    entity: flock
-    enabled: false
-    interval_min: 15
-  - id: palantir_ir
-    type: webpage
-    url: https://investors.palantir.com/
-    entity: palantir
-    enabled: false
-    interval_min: 15
-  - id: palantir_edgar
-    type: sec_edgar
-    cik_lookup: PLTR
-    entity: palantir
-    enabled: false
     interval_min: 60
+    link_pattern: 'flocksafety\.com/blog/'
+    max_detail_fetches: 5
+  # investors.palantir.com/news is rendered by JavaScript; its press releases come
+  # from a public Q4 JSON feed. Live-tested 10 Dec 2026: 58 releases for 2026.
+  - id: palantir_ir_news
+    type: q4_press_api
+    url: https://investors.palantir.com
+    entity: palantir
+    interval_min: 15
+    timezone: America/New_York  # feed gives US Eastern clock times without an offset
+  - id: palantir_edgar  # CIK verified live: filings name Palantir Technologies Inc.
+    type: sec_edgar
+    cik: "0001321655"
+    entity: palantir
+    interval_min: 60
+    forms: ["8-K", "10-K", "10-Q", "S-1", "S-3", "DEF 14A", "SC 13D", "SC 13G"]
   - id: federal_register
     type: federal_register_api
     terms: ["Palantir", "Flock Safety", "license plate reader", "facial recognition"]
-    enabled: false
     interval_min: 60
+    lookback_days: 7
   - id: usaspending
     type: usaspending_api
     recipients: ["Palantir", "Flock Group"]
-    enabled: false
     interval_min: 1440
-  - id: sam_gov
+    lookback_days: 30
+  # SAM.gov matches words in notice titles only. Live test (10 Dec 2026): the key works,
+  # but "Palantir", "Flock Safety" and "license plate reader" matched nothing in a year,
+  # so search the words agencies actually put in solicitation titles.
+  - id: sam_gov  # needs SAM_GOV_API_KEY
     type: sam_gov_api
-    terms: ["Palantir", "Flock Safety", "license plate reader"]
-    enabled: false
+    terms: ["license plate", "ALPR", "facial recognition", "biometric", "surveillance",
+            "cell-site simulator", "video analytics"]
     interval_min: 1440
+    lookback_days: 7
+  - id: media_404
+    type: rss
+    url: https://www.404media.co/rss/
+    interval_min: 60
+    provenance: original_reporting
+    priority: 70
+  - id: eff_updates
+    type: rss
+    url: https://www.eff.org/rss/updates.xml
+    interval_min: 60
+    provenance: original_reporting
+    priority: 60

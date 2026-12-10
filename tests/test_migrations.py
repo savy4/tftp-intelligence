@@ -24,7 +24,8 @@ EXPECTED_TABLES = {
 def test_migrate_creates_schema_and_is_idempotent(db_url):
     with psycopg.connect(db_url, row_factory=dict_row) as conn:
         first = migrate.migrate(conn)
-        assert first == ["001_initial.sql"]
+        assert first == [m.name for m in migrate.load_migrations()]
+        assert first[0] == "001_initial.sql"
         assert migrate.migrate(conn) == []
         assert migrate.pending(conn) == []
         tables = {

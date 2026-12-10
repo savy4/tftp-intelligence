@@ -68,6 +68,7 @@ Scoring (100): relevance 25, freshness 20, novelty 20, evidence 20, public impac
 
 - `config/sources.yaml` holds all 54 X candidates, all `enabled: false`, with the plan's tiers and notes.
 - Milestone 3 (with approval): one batched user lookup (~$0.54) to confirm handles and store stable IDs; propose 15-20 accounts to enable for Matt's sign-off.
+- Milestone 2 finding: Flock's newsroom page mixes its own blog posts with links to outside coverage, is not in date order, and its newest item (checked Dec 2026) dated from Feb 2026. A GlobeNewswire feed was tried and dropped (guessed URL returned 400; the site blocks non-browser clients). Palantir's IR news page is JavaScript-rendered, so it is read from its public Q4 JSON press-release feed instead.
 - Direct sources: Flock newsroom and GlobeNewswire releases, Palantir investor relations and EDGAR, Federal Register, USAspending, SAM.gov, plus selected investigative outlets' RSS.
 
 ## 7. Estimated monthly pilot cost

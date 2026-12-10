@@ -121,6 +121,55 @@ def sources_list(
     typer.echo(f"{len(rows)} sources")
 
 
+@sources_app.command("test")
+def sources_test(
+    key: Annotated[str, typer.Argument(help="Source key, e.g. rss:flock_globenewswire")],
+    file: RegistryPath = registry.DEFAULT_PATH,
+) -> None:
+    """Fetch and parse one source from the YAML registry and print what it finds.
+
+    Makes real HTTP requests to that source but writes nothing to the database.
+    Works for disabled sources, so it is the way to validate one before enabling it.
+    Refuses paid sources (X).
+    """
+    import httpx
+
+    from tftp.adapters import COLLECTORS
+    from tftp.adapters.base import AdapterError, utcnow
+    from tftp.dates import classify_freshness
+    from tftp.net import ResponseTooLargeError, UnsafeURLError
+
+    settings = _settings()
+    reg = registry.load_registry(file)
+    match = next((s for s in reg.all_sources() if s.key == key), None)
+    if match is None:
+        typer.secho(f"No source with key {key!r}", fg="red", err=True)
+        raise typer.Exit(2)
+    row = registry.source_row(match)
+    collect = COLLECTORS.get(row["source_type"])
+    if collect is None:
+        typer.secho(f"No free adapter for {row['source_type']} (paid or not built yet)", fg="red")
+        raise typer.Exit(2)
+    now = utcnow()
+    try:
+        items = collect(None, row, {}, now, settings)
+    except (AdapterError, UnsafeURLError, ResponseTooLargeError, httpx.HTTPError) as exc:
+        typer.secho(f"Source test failed: {type(exc).__name__}: {exc}", fg="red", err=True)
+        raise typer.Exit(1) from exc
+    for item in items:
+        fresh = classify_freshness(
+            item.published_at,
+            item.date_status,
+            now,
+            settings.breaking_window_hours,
+            settings.standard_window_hours,
+        )
+        when = item.published_at.isoformat(timespec="minutes") if item.published_at else "-"
+        typer.echo(f"[{item.date_status:<11}] [{fresh:<17}] {when:<25} {item.title}")
+        typer.echo(f"    {item.url}")
+    typer.echo(f"{len(items)} items")
+
+
 @app.command("dispatch")
 def dispatch_cmd(
     source_type: Annotated[
@@ -128,11 +177,12 @@ def dispatch_cmd(
     ] = None,
 ) -> None:
     """Run one dispatcher cycle (what the scheduled job runs)."""
+    from tftp.adapters import ADAPTERS
     from tftp.dispatch import dispatch
 
     settings = _settings()
     with db.connect(settings.require_database_url()) as conn:
-        summary = dispatch(conn, settings, source_types=source_type)
+        summary = dispatch(conn, settings, adapters=ADAPTERS, source_types=source_type)
     typer.echo(
         f"leased={summary.leased} ok={summary.succeeded} partial={summary.partial} "
         f"failed={summary.failed} skipped={summary.skipped}"

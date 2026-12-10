@@ -99,6 +99,7 @@ class XSearch(_Base):
 DirectType = Literal[
     "rss",
     "webpage",
+    "q4_press_api",
     "sec_edgar",
     "federal_register_api",
     "usaspending_api",
@@ -175,7 +176,7 @@ class SyncResult:
     retired: int = 0
 
 
-def _row(src: XAccount | XSearch | DirectSource) -> dict[str, Any]:
+def source_row(src: XAccount | XSearch | DirectSource) -> dict[str, Any]:
     if isinstance(src, XAccount):
         return {
             "key": src.key,
@@ -273,7 +274,7 @@ def sync_registry(conn: psycopg.Connection, registry: Registry) -> SyncResult:
     keys = []
     with conn.transaction():
         for src in registry.all_sources():
-            row = _row(src)
+            row = source_row(src)
             row["config"] = json.dumps(row["config"])
             keys.append(row["key"])
             rec = conn.execute(_UPSERT, row).fetchone()

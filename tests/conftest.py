@@ -28,6 +28,20 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.chdir(tmp_path)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests must never reach the network: any real DNS lookup fails loudly."""
+    from tftp import net
+
+    def refuse(host: str) -> list[str]:
+        raise AssertionError(f"test tried to resolve {host!r}; mock the HTTP layer")
+
+    monkeypatch.setattr(net, "system_resolver", refuse)
+    from tftp.adapters import base
+
+    monkeypatch.setattr(base, "HTTP", base.Http(resolver=refuse))
+
+
 def _fresh(url: str) -> None:
     with psycopg.connect(url, autocommit=True) as conn:
         conn.execute("DROP SCHEMA IF EXISTS public CASCADE")

@@ -6,7 +6,7 @@ It is not a public news digest and never autopublishes. No news means no alert.
 
 ## Status
 
-**Milestone 1 (foundation) in review.** Config, migrations, registry sync, dispatcher skeleton, logging, tests and CI exist. No source adapters yet (Milestone 2), so the dispatcher leases due sources and records them as skipped.
+**Milestone 2 (direct sources) in review.** RSS/Atom, newsroom webpages, Federal Register, SEC EDGAR, USAspending and SAM.gov adapters store items with UTC dates, date confidence and document dedupe. All sources are still disabled: each must pass `tftp sources test` before it is turned on. X, AI and Telegram come in Milestones 3 and 4.
 
 - Original brief: [TFTP-Intelligence-Action-Plan.md](TFTP-Intelligence-Action-Plan.md)
 - Reviewed plan, architecture, schema, costs and compliance notes: [docs/implementation-plan.md](docs/implementation-plan.md)
@@ -62,10 +62,11 @@ Lint: `uv run ruff check . && uv run ruff format --check .`
 | `tftp migrate [--status]` | Apply (or list) pending SQL migrations |
 | `tftp sources sync` | Upsert the YAML registry into the DB; keeps cursors and resolved IDs; retires removed sources |
 | `tftp sources list [--enabled]` | Show sources and their status |
+| `tftp sources test KEY` | Fetch and parse one source from the YAML (even if disabled) and print what it finds, with date confidence and freshness. Writes nothing. Refuses paid (X) sources |
 | `tftp dispatch [--type T]` | One scheduler cycle: lease due sources, run adapters within the time budget, exit |
 | `tftp health` | DB reachable, migrations current, source status |
 
-Planned later: `sources test`, `process`, `alerts preview|deliver`, `telegram test`, `usage`.
+Planned later: `process`, `alerts preview|deliver`, `telegram test`, `usage`.
 
 ## Ownership
 

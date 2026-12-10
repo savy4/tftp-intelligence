@@ -5,6 +5,7 @@ description = "TFTP Intelligence Engine: private surveillance-news lead finder"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "feedparser>=6.0.14",
     "httpx>=0.27",
     "psycopg[binary]>=3.2",
     "pydantic>=2.7",
