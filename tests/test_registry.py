@@ -19,13 +19,18 @@ LIVE_TESTED = {
 }
 
 
-def test_shipped_registry_x_disabled_only_tested_sources_enabled():
+# Approved by Matt on 10 Dec 2026 after the ID lookup. Missing (axon_us) and protected
+# (evan_greer, NateWessler) accounts stay off.
+X_DISABLED = {"axon_us", "evan_greer", "NateWessler"}
+
+
+def test_shipped_registry_only_tested_sources_enabled():
     reg = load_registry()
     assert len(reg.x_accounts) == 54
-    assert not any(a.enabled for a in reg.x_accounts)  # need Matt's approval first
+    assert {a.handle for a in reg.x_accounts if not a.enabled} == X_DISABLED
+    assert all(a.user_id for a in reg.x_accounts if a.enabled)  # resolved IDs only
     assert not any(q.enabled for q in reg.x_searches)
     assert {d.id for d in reg.direct_sources if d.enabled} == LIVE_TESTED
-    assert all(a.user_id is None for a in reg.x_accounts)
 
 
 def _reg(**overrides) -> Registry:
@@ -82,7 +87,7 @@ def test_sync_is_idempotent(conn):
     assert second.updated == len(reg.all_sources())
     assert conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"] == count
     enabled = conn.execute("SELECT count(*) AS n FROM sources WHERE enabled").fetchone()["n"]
-    assert enabled == len(LIVE_TESTED)
+    assert enabled == len(LIVE_TESTED) + len(reg.x_accounts) - len(X_DISABLED)
 
 
 @pytest.mark.db

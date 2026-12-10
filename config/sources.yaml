@@ -18,120 +18,120 @@ x_accounts:
     url: https://x.com/bennjordan
     group: jason_original
     note: "High"
-    user_id: null
-    enabled: false
+    user_id: "42744718"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: RealDrJaneRuby
     url: https://x.com/RealDrJaneRuby
     group: jason_original
     note: "Review / low"
-    user_id: null
-    enabled: false
+    user_id: "573239329"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: therealDeFlock
     url: https://x.com/therealDeFlock
     group: jason_original
     note: "High"
-    user_id: null
-    enabled: false
+    user_id: "2054433060083429376"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: adamemedia
     url: https://x.com/adamemedia
     group: jason_original
     note: "Review"
-    user_id: null
-    enabled: false
+    user_id: "1454231330556981255"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: BarrettB
     url: https://x.com/BarrettB
     group: jason_original
     note: "Review"
-    user_id: null
-    enabled: false
+    user_id: "1397600006820048898"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: STOPSpyingNY
     url: https://x.com/STOPSpyingNY
     group: jason_original
     note: "High"
-    user_id: null
-    enabled: false
+    user_id: "1104480552323899399"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: fightfortheftr
     url: https://x.com/fightfortheftr
     group: jason_original
     note: "High"
-    user_id: null
-    enabled: false
+    user_id: "382376904"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: OrwellDay
     url: https://x.com/OrwellDay
     group: jason_original
     note: "Review"
-    user_id: null
-    enabled: false
+    user_id: "2060034714832945156"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: TaylorLorenz
     url: https://x.com/TaylorLorenz
     group: jason_original
     note: "Medium"
-    user_id: null
-    enabled: false
+    user_id: "208725869"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: HIBFlocked
     url: https://x.com/HIBFlocked
     group: jason_original
     note: "High"
-    user_id: null
-    enabled: false
+    user_id: "2001463277147361280"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: ClaytonMorris
     url: https://x.com/ClaytonMorris
     group: jason_original
     note: "Review / low"
-    user_id: null
-    enabled: false
+    user_id: "14331688"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: EOTS_Freedom
     url: https://x.com/EOTS_Freedom
     group: jason_original
     note: "Review"
-    user_id: null
-    enabled: false
+    user_id: "2045884148997390336"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: zeeemedia
     url: https://x.com/zeeemedia
     group: jason_original
     note: "Review / low"
-    user_id: null
-    enabled: false
+    user_id: "1576921567787118595"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: addielamarr
     url: https://x.com/addielamarr
     group: jason_original
     note: "Review"
-    user_id: null
-    enabled: false
+    user_id: "1375069250289811459"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: TrackBigTech
     url: https://x.com/TrackBigTech
     group: jason_original
     note: "Medium"
-    user_id: null
-    enabled: false
+    user_id: "2024226868745162752"
+    enabled: true
     interval_min: 15
     topics: []
   # --- Primary sources and focused investigators (10) ---
@@ -139,71 +139,72 @@ x_accounts:
     url: https://x.com/PalantirTech
     group: tier1
     note: "Corporate announcements"
-    user_id: null
-    enabled: false
+    user_id: "37959591"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: flocksafety
     url: https://x.com/flocksafety
     group: tier1
     note: "Corporate announcements"
-    user_id: null
-    enabled: false
+    user_id: "959151547925041159"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: glangley
     url: https://x.com/glangley
     group: tier1
     note: "Flock executive"
-    user_id: null
-    enabled: false
+    user_id: "21023210"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: ssankar
     url: https://x.com/ssankar
     group: tier1
     note: "Palantir executive"
-    user_id: null
-    enabled: false
+    user_id: "16286989"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: josephfcox
     url: https://x.com/josephfcox
     group: tier1
     note: "Original surveillance reporting"
-    user_id: null
-    enabled: false
+    user_id: "274991683"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: jason_koebler
     url: https://x.com/jason_koebler
     group: tier1
     note: "Technology investigations"
-    user_id: null
-    enabled: false
+    user_id: "16714347"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: ipvideo
     url: https://x.com/ipvideo
     group: tier1
     note: "Surveillance industry research"
-    user_id: null
-    enabled: false
+    user_id: "16995246"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: EFF
     url: https://x.com/EFF
     group: tier1
     note: "Digital rights, litigation"
-    user_id: null
-    enabled: false
+    user_id: "4816"
+    enabled: true
     interval_min: 15
     topics: []
+  # NateWessler: protected account (posts not public, lookup 10 Dec 2026); left disabled.
   - handle: NateWessler
     url: https://x.com/NateWessler
     group: tier1
     note: "Surveillance litigation"
-    user_id: null
+    user_id: "607685563"
     enabled: false
     interval_min: 15
     topics: []
@@ -211,8 +212,8 @@ x_accounts:
     url: https://x.com/urmann
     group: tier1
     note: "ALPR watchdog"
-    user_id: null
-    enabled: false
+    user_id: "16547820"
+    enabled: true
     interval_min: 15
     topics: []
   # --- Investigators and researchers (7) ---
@@ -220,55 +221,56 @@ x_accounts:
     url: https://x.com/ByronTau
     group: tier2
     note: "Government surveillance and data brokers"
-    user_id: null
-    enabled: false
+    user_id: "16125224"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: drewharwell
     url: https://x.com/drewharwell
     group: tier2
     note: "Technology investigations"
-    user_id: null
-    enabled: false
+    user_id: "15276573"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: dmac1
     url: https://x.com/dmac1
     group: tier2
     note: "Corporate accountability (verify identity)"
-    user_id: null
-    enabled: false
+    user_id: "16026783"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: jsrailton
     url: https://x.com/jsrailton
     group: tier2
     note: "Spyware research"
-    user_id: null
-    enabled: false
+    user_id: "243032876"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: WolfieChristl
     url: https://x.com/WolfieChristl
     group: tier2
     note: "Commercial surveillance"
-    user_id: null
-    enabled: false
+    user_id: "1295086058"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: billmarczak
     url: https://x.com/billmarczak
     group: tier2
     note: "Spyware research"
-    user_id: null
-    enabled: false
+    user_id: "106895484"
+    enabled: true
     interval_min: 15
     topics: []
+  # evan_greer: protected account (posts not public, lookup 10 Dec 2026); left disabled.
   - handle: evan_greer
     url: https://x.com/evan_greer
     group: tier2
     note: "Digital rights"
-    user_id: null
+    user_id: "395674143"
     enabled: false
     interval_min: 15
     topics: []
@@ -277,40 +279,40 @@ x_accounts:
     url: https://x.com/RonWyden
     group: tier3
     note: "Legislator"
-    user_id: null
-    enabled: false
+    user_id: "250188760"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: RepThomasMassie
     url: https://x.com/RepThomasMassie
     group: tier3
     note: "Legislator"
-    user_id: null
-    enabled: false
+    user_id: "975200486"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: SenMikeLee
     url: https://x.com/SenMikeLee
     group: tier3
     note: "Legislator"
-    user_id: null
-    enabled: false
+    user_id: "88784440"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: SenLummis
     url: https://x.com/SenLummis
     group: tier3
     note: "Legislator"
-    user_id: null
-    enabled: false
+    user_id: "22831059"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: SenMarkey
     url: https://x.com/SenMarkey
     group: tier3
     note: "Legislator"
-    user_id: null
-    enabled: false
+    user_id: "21406834"
+    enabled: true
     interval_min: 15
     topics: []
   # --- Organizations and watchdogs (8) ---
@@ -318,64 +320,64 @@ x_accounts:
     url: https://x.com/EPICprivacy
     group: tier4
     note: "Organization / watchdog"
-    user_id: null
-    enabled: false
+    user_id: "105197819"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: citizenlab
     url: https://x.com/citizenlab
     group: tier4
     note: "Organization / watchdog"
-    user_id: null
-    enabled: false
+    user_id: "35341530"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: ACLU
     url: https://x.com/ACLU
     group: tier4
     note: "Organization / watchdog"
-    user_id: null
-    enabled: false
+    user_id: "13393052"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: POGOwatchdog
     url: https://x.com/POGOwatchdog
     group: tier4
     note: "Organization / watchdog"
-    user_id: null
-    enabled: false
+    user_id: "16116519"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: BrennanCenter
     url: https://x.com/BrennanCenter
     group: tier4
     note: "Organization / watchdog"
-    user_id: null
-    enabled: false
+    user_id: "20707070"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: accessnow
     url: https://x.com/accessnow
     group: tier4
     note: "Organization / watchdog"
-    user_id: null
-    enabled: false
+    user_id: "89785537"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: privacyint
     url: https://x.com/privacyint
     group: tier4
     note: "Organization / watchdog"
-    user_id: null
-    enabled: false
+    user_id: "20982910"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: 404mediaco
     url: https://x.com/404mediaco
     group: tier4
     note: "Organization / watchdog"
-    user_id: null
-    enabled: false
+    user_id: "1692663110425837568"
+    enabled: true
     interval_min: 15
     topics: []
   # --- Surveillance industry (9) ---
@@ -383,18 +385,19 @@ x_accounts:
     url: https://x.com/anduriltech
     group: tier5
     note: "Surveillance industry"
-    user_id: null
-    enabled: false
+    user_id: "876836424036659200"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: PalmerLuckey
     url: https://x.com/PalmerLuckey
     group: tier5
     note: "Surveillance industry"
-    user_id: null
-    enabled: false
+    user_id: "294306372"
+    enabled: true
     interval_min: 15
     topics: []
+  # axon_us: not found on X (lookup 10 Dec 2026); left disabled until the right handle is known.
   - handle: axon_us
     url: https://x.com/axon_us
     group: tier5
@@ -407,8 +410,8 @@ x_accounts:
     url: https://x.com/ClearviewAI
     group: tier5
     note: "Surveillance industry"
-    user_id: null
-    enabled: false
+    user_id: "1216763298273746944"
+    enabled: true
     interval_min: 15
     topics: []
   # The action plan listed @MotorolaSolutions, which is longer than X's 15-character
@@ -417,40 +420,40 @@ x_accounts:
     url: https://x.com/MotoSolutions
     group: tier5
     note: "Surveillance industry (handle corrected from plan; verify)"
-    user_id: null
-    enabled: false
+    user_id: "195702287"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: Dataminr
     url: https://x.com/Dataminr
     group: tier5
     note: "Surveillance industry"
-    user_id: null
-    enabled: false
+    user_id: "266717381"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: BabelStreet
     url: https://x.com/BabelStreet
     group: tier5
     note: "Surveillance industry"
-    user_id: null
-    enabled: false
+    user_id: "1158782526"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: ShadowDragonIO
     url: https://x.com/ShadowDragonIO
     group: tier5
     note: "Surveillance industry"
-    user_id: null
-    enabled: false
+    user_id: "3298554018"
+    enabled: true
     interval_min: 15
     topics: []
   - handle: Skopenow
     url: https://x.com/Skopenow
     group: tier5
     note: "Surveillance industry"
-    user_id: null
-    enabled: false
+    user_id: "2202044588"
+    enabled: true
     interval_min: 15
     topics: []
 

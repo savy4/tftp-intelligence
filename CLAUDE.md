@@ -6,7 +6,7 @@ TFTP Intelligence Engine: a private surveillance-news lead finder for The Free T
 ## Milestone gates
 - Work one milestone at a time. Stop and get Matt's approval before starting the next milestone, before any deployment, and before any paid API usage.
 - At each milestone: run tests, report actual results, list changed files and remaining limitations. Never claim success you did not observe.
-- Current state: Milestones 0-5 merged; one test message delivered to the private test channel. Railway + Supabase deployment running since 10 Dec 2026 with `DRY_RUN=true`; `DRY_RUN=false` and each paid switch need his separate go-ahead. No live X or Claude API call has been made.
+- Current state: Milestones 0-5 merged; one test message delivered to the private test channel. Railway + Supabase deployment running since 10 Dec 2026 with `DRY_RUN=true`; `DRY_RUN=false` and each paid switch need his separate go-ahead. First paid X call: account-ID lookup on 10 Dec 2026 ($0.53). X caps $2/day, $25/month; Claude caps $1/day, $20/month.
 - Enabling a source: run `tftp sources test <key>` against the live source first and confirm items, titles and dates look right.
 
 ## Hard rules
