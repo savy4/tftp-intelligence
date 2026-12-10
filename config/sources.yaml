@@ -1,0 +1,510 @@
+# TFTP Intelligence Engine source registry.
+# Synced into the database by `tftp sources sync` (Milestone 1).
+#
+# Rules:
+# - Every X account starts enabled: false. Enable only after identity, handle,
+#   public accessibility and relevance are validated AND Matt approves.
+# - user_id is filled once by a batched user lookup (Milestone 3), stored as a string.
+# - "note" is the proposed priority or focus from the action plan, not a verified assessment.
+# - Accounts are read as news sources: all of an enabled account's posts are ingested
+#   (reposts optional), and the editorial pipeline decides what becomes an alert.
+# - Guardrails: no dedicated protest/organizing-event alert type; no profiling of individuals.
+
+version: 1
+
+x_accounts:
+  # --- Jason's original 15 candidates (15) ---
+  - handle: bennjordan
+    url: https://x.com/bennjordan
+    group: jason_original
+    note: "High"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: RealDrJaneRuby
+    url: https://x.com/RealDrJaneRuby
+    group: jason_original
+    note: "Review / low"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: therealDeFlock
+    url: https://x.com/therealDeFlock
+    group: jason_original
+    note: "High"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: adamemedia
+    url: https://x.com/adamemedia
+    group: jason_original
+    note: "Review"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: BarrettB
+    url: https://x.com/BarrettB
+    group: jason_original
+    note: "Review"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: STOPSpyingNY
+    url: https://x.com/STOPSpyingNY
+    group: jason_original
+    note: "High"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: fightfortheftr
+    url: https://x.com/fightfortheftr
+    group: jason_original
+    note: "High"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: OrwellDay
+    url: https://x.com/OrwellDay
+    group: jason_original
+    note: "Review"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: TaylorLorenz
+    url: https://x.com/TaylorLorenz
+    group: jason_original
+    note: "Medium"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: HIBFlocked
+    url: https://x.com/HIBFlocked
+    group: jason_original
+    note: "High"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: ClaytonMorris
+    url: https://x.com/ClaytonMorris
+    group: jason_original
+    note: "Review / low"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: EOTS_Freedom
+    url: https://x.com/EOTS_Freedom
+    group: jason_original
+    note: "Review"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: zeeemedia
+    url: https://x.com/zeeemedia
+    group: jason_original
+    note: "Review / low"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: addielamarr
+    url: https://x.com/addielamarr
+    group: jason_original
+    note: "Review"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: TrackBigTech
+    url: https://x.com/TrackBigTech
+    group: jason_original
+    note: "Medium"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  # --- Primary sources and focused investigators (10) ---
+  - handle: PalantirTech
+    url: https://x.com/PalantirTech
+    group: tier1
+    note: "Corporate announcements"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: flocksafety
+    url: https://x.com/flocksafety
+    group: tier1
+    note: "Corporate announcements"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: glangley
+    url: https://x.com/glangley
+    group: tier1
+    note: "Flock executive"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: ssankar
+    url: https://x.com/ssankar
+    group: tier1
+    note: "Palantir executive"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: josephfcox
+    url: https://x.com/josephfcox
+    group: tier1
+    note: "Original surveillance reporting"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: jason_koebler
+    url: https://x.com/jason_koebler
+    group: tier1
+    note: "Technology investigations"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: ipvideo
+    url: https://x.com/ipvideo
+    group: tier1
+    note: "Surveillance industry research"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: EFF
+    url: https://x.com/EFF
+    group: tier1
+    note: "Digital rights, litigation"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: NateWessler
+    url: https://x.com/NateWessler
+    group: tier1
+    note: "Surveillance litigation"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: urmann
+    url: https://x.com/urmann
+    group: tier1
+    note: "ALPR watchdog"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  # --- Investigators and researchers (7) ---
+  - handle: ByronTau
+    url: https://x.com/ByronTau
+    group: tier2
+    note: "Government surveillance and data brokers"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: drewharwell
+    url: https://x.com/drewharwell
+    group: tier2
+    note: "Technology investigations"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: dmac1
+    url: https://x.com/dmac1
+    group: tier2
+    note: "Corporate accountability (verify identity)"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: jsrailton
+    url: https://x.com/jsrailton
+    group: tier2
+    note: "Spyware research"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: WolfieChristl
+    url: https://x.com/WolfieChristl
+    group: tier2
+    note: "Commercial surveillance"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: billmarczak
+    url: https://x.com/billmarczak
+    group: tier2
+    note: "Spyware research"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: evan_greer
+    url: https://x.com/evan_greer
+    group: tier2
+    note: "Digital rights"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  # --- Legislators (5) ---
+  - handle: RonWyden
+    url: https://x.com/RonWyden
+    group: tier3
+    note: "Legislator"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: RepThomasMassie
+    url: https://x.com/RepThomasMassie
+    group: tier3
+    note: "Legislator"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: SenMikeLee
+    url: https://x.com/SenMikeLee
+    group: tier3
+    note: "Legislator"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: SenLummis
+    url: https://x.com/SenLummis
+    group: tier3
+    note: "Legislator"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: SenMarkey
+    url: https://x.com/SenMarkey
+    group: tier3
+    note: "Legislator"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  # --- Organizations and watchdogs (8) ---
+  - handle: EPICprivacy
+    url: https://x.com/EPICprivacy
+    group: tier4
+    note: "Organization / watchdog"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: citizenlab
+    url: https://x.com/citizenlab
+    group: tier4
+    note: "Organization / watchdog"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: ACLU
+    url: https://x.com/ACLU
+    group: tier4
+    note: "Organization / watchdog"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: POGOwatchdog
+    url: https://x.com/POGOwatchdog
+    group: tier4
+    note: "Organization / watchdog"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: BrennanCenter
+    url: https://x.com/BrennanCenter
+    group: tier4
+    note: "Organization / watchdog"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: accessnow
+    url: https://x.com/accessnow
+    group: tier4
+    note: "Organization / watchdog"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: privacyint
+    url: https://x.com/privacyint
+    group: tier4
+    note: "Organization / watchdog"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: 404mediaco
+    url: https://x.com/404mediaco
+    group: tier4
+    note: "Organization / watchdog"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  # --- Surveillance industry (9) ---
+  - handle: anduriltech
+    url: https://x.com/anduriltech
+    group: tier5
+    note: "Surveillance industry"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: PalmerLuckey
+    url: https://x.com/PalmerLuckey
+    group: tier5
+    note: "Surveillance industry"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: axon_us
+    url: https://x.com/axon_us
+    group: tier5
+    note: "Surveillance industry"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: ClearviewAI
+    url: https://x.com/ClearviewAI
+    group: tier5
+    note: "Surveillance industry"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: MotorolaSolutions
+    url: https://x.com/MotorolaSolutions
+    group: tier5
+    note: "Surveillance industry"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: Dataminr
+    url: https://x.com/Dataminr
+    group: tier5
+    note: "Surveillance industry"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: BabelStreet
+    url: https://x.com/BabelStreet
+    group: tier5
+    note: "Surveillance industry"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: ShadowDragonIO
+    url: https://x.com/ShadowDragonIO
+    group: tier5
+    note: "Surveillance industry"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+  - handle: Skopenow
+    url: https://x.com/Skopenow
+    group: tier5
+    note: "Surveillance industry"
+    user_id: null
+    enabled: false
+    interval_min: 15
+    topics: []
+
+x_searches:
+  # Narrow queries. Disabled until a capped sample test is reviewed.
+  - id: flock_alpr
+    query: '("Flock Safety" OR "Flock cameras" OR "Flock ALPR") -is:retweet lang:en'
+    enabled: false
+    interval_min: 180
+    max_results: 10
+    daily_post_cap: 30
+  - id: palantir_contracts
+    query: 'Palantir (contract OR surveillance OR ICE OR police OR "data sharing") -is:retweet lang:en'
+    enabled: false
+    interval_min: 180
+    max_results: 10
+    daily_post_cap: 30
+
+direct_sources:
+  # URLs located in Milestone 0 by search; feed formats are verified in Milestone 2.
+  - id: flock_newsroom
+    type: webpage
+    url: https://flocksafety.com/press
+    entity: flock
+    enabled: false
+    interval_min: 15
+  - id: flock_globenewswire
+    type: rss
+    url: https://www.globenewswire.com/en/search/organization/Flock%2520Safety
+    entity: flock
+    enabled: false
+    interval_min: 15
+  - id: palantir_ir
+    type: webpage
+    url: https://investors.palantir.com/
+    entity: palantir
+    enabled: false
+    interval_min: 15
+  - id: palantir_edgar
+    type: sec_edgar
+    cik_lookup: PLTR
+    entity: palantir
+    enabled: false
+    interval_min: 60
+  - id: federal_register
+    type: federal_register_api
+    terms: ["Palantir", "Flock Safety", "license plate reader", "facial recognition"]
+    enabled: false
+    interval_min: 60
+  - id: usaspending
+    type: usaspending_api
+    recipients: ["Palantir", "Flock Group"]
+    enabled: false
+    interval_min: 1440
+  - id: sam_gov
+    type: sam_gov_api
+    terms: ["Palantir", "Flock Safety", "license plate reader"]
+    enabled: false
+    interval_min: 1440
