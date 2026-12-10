@@ -204,10 +204,11 @@ def item_from_page(link: _Link, content: str | None, now: datetime) -> Normalize
     published, status = resolve_published(meta.published, now)
     modified, _ = resolve_published(meta.modified, now)
     text = link.text if link.text and link.text.lower() not in GENERIC_LINK_TEXT else None
-    title = strip_site_suffix(meta.title, meta.site_name)
-    if title and meta.title_from_tag and not _matches_slug(title, link.href):
-        # A bare <title> that shares nothing with the article's URL is usually the
-        # site template's default ("Company Blog: News & Tips"), not the headline.
+    title = strip_site_suffix(meta.title, meta.site_name, link.href)
+    if title and not _matches_slug(title, link.href):
+        # A title that shares little with the article's own URL slug is usually the
+        # site template's default ("Company Blog: News & Tips"), even when it sits in
+        # og:title. The slug is the more honest headline then.
         title = None
     return NormalizedItem(
         external_id=canonicalize_url(link.href),
@@ -226,14 +227,35 @@ def item_from_page(link: _Link, content: str | None, now: datetime) -> Normalize
 _SUFFIX_SEPARATORS = (" | ", " - ", " \u2013 ", " \u2014 ", " :: ")
 
 
-def strip_site_suffix(title: str | None, site_name: str | None) -> str | None:
-    """'An Important Update | Flock Safety' -> 'An Important Update'."""
-    if not title or not site_name:
+def _squash(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def strip_site_suffix(
+    title: str | None, site_name: str | None, url: str | None = None
+) -> str | None:
+    """'An Important Update | Flock Safety' -> 'An Important Update'.
+
+    The suffix is recognized from og:site_name, or failing that from the page's
+    domain ("Flock Safety" ~ flocksafety.com).
+    """
+    if not title:
         return title
+    host = (urlsplit(url).hostname or "") if url else ""
+    labels = [
+        label
+        for label in host.split(".")
+        if label not in ("www", "com", "org", "net", "gov", "co", "io", "us")
+    ]
     for sep in _SUFFIX_SEPARATORS:
-        suffix = f"{sep}{site_name}"
-        if title.endswith(suffix) and len(title) > len(suffix):
-            return title[: -len(suffix)].strip()
+        head, found, tail = title.rpartition(sep)
+        if not found or not head.strip():
+            continue
+        squashed = _squash(tail)
+        if site_name and squashed == _squash(site_name):
+            return head.strip()
+        if squashed and any(squashed == label or squashed in label for label in labels):
+            return head.strip()
     return title
 
 

@@ -492,6 +492,7 @@ direct_sources:
     url: https://investors.palantir.com
     entity: palantir
     interval_min: 15
+    timezone: America/New_York  # feed gives US Eastern clock times without an offset
   - id: palantir_edgar  # VERIFY CIK
     type: sec_edgar
     cik: "0001321655"

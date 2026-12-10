@@ -449,3 +449,46 @@ def test_title_shared_across_articles_is_generic():
     links = {i.external_id: webpage._Link(i.url, "Read more") for i in items}
     webpage.fix_generic_titles(items, links, listing_title=None)
     assert [i.title for i in items] == ["First real headline here", "Second real headline here"]
+
+
+FLOCK_OG_GENERIC = (
+    '<html><head><meta property="og:title" '
+    'content="Flock Safety Blog: Public Safety News, Insights &amp; Tips">'
+    "<title>Flock Safety Blog: Public Safety News, Insights &amp; Tips</title></head></html>"
+)
+
+
+def test_generic_og_title_replaced_by_slug():
+    link = webpage._Link(
+        "https://www.flocksafety.com/blog/flock-safety-launches-flock-aerodome-drone-security",
+        "Read article",
+    )
+    item = webpage.item_from_page(link, FLOCK_OG_GENERIC, NOW)
+    assert item.title == "Flock safety launches flock aerodome drone security"
+
+
+def test_suffix_stripped_by_domain_without_site_name():
+    page = '<meta property="og:title" content="An Important Update on Our Team | Flock Safety">'
+    link = webpage._Link("https://www.flocksafety.com/blog/an-important-update-on-our-team", "")
+    assert webpage.item_from_page(link, page, NOW).title == "An Important Update on Our Team"
+
+
+def test_real_headline_kept_when_it_matches_slug():
+    page = (
+        '<meta property="og:title" content="Flock Unveils Alpha: A US-Made Drone First Responder">'
+    )
+    link = webpage._Link(
+        "https://www.flocksafety.com/blog/flock-safety-unveils-alpha-drone-as-first-responder-system",
+        "",
+    )
+    assert webpage.item_from_page(link, page, NOW).title == (
+        "Flock Unveils Alpha: A US-Made Drone First Responder"
+    )
+
+
+def test_q4_timezone_applied():
+    from tftp.adapters import q4
+
+    (item,) = q4.parse_q4(Q4, "https://investors.palantir.com", NOW, "America/New_York")
+    assert item.published_at == datetime(2026, 12, 1, 15, 8, tzinfo=UTC)  # 10:08 EST
+    assert item.date_status is DateStatus.APPROXIMATE

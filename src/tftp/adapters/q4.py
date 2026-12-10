@@ -9,15 +9,17 @@ their HTML has no article links. The page loads a public JSON list instead:
 bodyType=0 keeps the response small (no release bodies). The list is per calendar
 year, so in January the previous year is fetched too.
 
-Source config: `url` is the IR site's base URL, e.g. https://investors.palantir.com
+Source config: `url` is the IR site's base URL, e.g. https://investors.palantir.com.
+Optional `timezone` (IANA name) says which zone the feed's clock times are in.
 """
 
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlencode, urljoin
+from zoneinfo import ZoneInfo
 
 import psycopg
 
@@ -37,7 +39,18 @@ def q4_url(base_url: str, year: int) -> str:
     return f"{base_url.rstrip('/')}{FEED_PATH}?{urlencode(params)}"
 
 
-def parse_q4(data: dict[str, Any], base_url: str, now: datetime) -> list[NormalizedItem]:
+def _localize(published: datetime | None, tz: str | None) -> datetime | None:
+    """Q4 dates are local clock time with no offset. If the site's zone is known,
+    reinterpret the clock time in that zone (still 'approximate')."""
+    if published is None or not tz:
+        return published
+    local = published.replace(tzinfo=ZoneInfo(tz))
+    return local.astimezone(UTC)
+
+
+def parse_q4(
+    data: dict[str, Any], base_url: str, now: datetime, timezone: str | None = None
+) -> list[NormalizedItem]:
     releases = data.get("GetPressReleaseListResult")
     if not isinstance(releases, list):
         raise AdapterError("unexpected Q4 response: no GetPressReleaseListResult list")
@@ -52,6 +65,7 @@ def parse_q4(data: dict[str, Any], base_url: str, now: datetime) -> list[Normali
         url = urljoin(base_url.rstrip("/") + "/", link) if link else None
         # Q4 gives local clock time with no timezone, so this is 'approximate' at best.
         published, status = resolve_published([rel.get("PressReleaseDate")], now)
+        published = _localize(published, timezone)
         items.append(
             NormalizedItem(
                 external_id=f"q4:{rel_id}" if rel_id else url,
@@ -87,7 +101,7 @@ def _collect(
             data = json.loads(res.content)
         except ValueError as exc:
             raise AdapterError(f"invalid JSON from Q4 feed: {exc}") from exc
-        items += parse_q4(data, base_url, now)
+        items += parse_q4(data, base_url, now, (source.get("config") or {}).get("timezone"))
     return items
 
 
