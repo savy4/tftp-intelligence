@@ -6,7 +6,7 @@ TFTP Intelligence Engine: a private surveillance-news lead finder for The Free T
 ## Milestone gates
 - Work one milestone at a time. Stop and get Matt's approval before starting the next milestone, before any deployment, and before any paid API usage.
 - At each milestone: run tests, report actual results, list changed files and remaining limitations. Never claim success you did not observe.
-- Current state: Milestones 0-3 merged. Milestone 4 (Telegram) approved by Matt (10 Dec 2026). No live X or Claude API call has been made: the first paid call needs Matt's explicit go-ahead and budget caps.
+- Current state: Milestones 0-3 merged. Milestone 4 (Telegram) approved by Matt (10 Dec 2026) and in review as a PR; live delivery to the private test channel needs Matt's bot, channel IDs and go-ahead. No live X or Claude API call has been made: the first paid call needs Matt's explicit go-ahead and budget caps.
 - Enabling a source: run `tftp sources test <key>` against the live source first and confirm items, titles and dates look right.
 
 ## Hard rules

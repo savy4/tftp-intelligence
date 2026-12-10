@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated
 
+import psycopg
 import typer
 from pydantic import ValidationError
 
@@ -21,9 +22,13 @@ app = typer.Typer(
 config_app = typer.Typer(no_args_is_help=True, help="Configuration")
 sources_app = typer.Typer(no_args_is_help=True, help="Source registry")
 x_app = typer.Typer(no_args_is_help=True, help="X API utilities (paid)")
+alerts_app = typer.Typer(no_args_is_help=True, help="Alert outbox and Telegram delivery")
+telegram_app = typer.Typer(no_args_is_help=True, help="Telegram utilities")
 app.add_typer(config_app, name="config")
 app.add_typer(sources_app, name="sources")
 app.add_typer(x_app, name="x")
+app.add_typer(alerts_app, name="alerts")
+app.add_typer(telegram_app, name="telegram")
 
 RegistryPath = Annotated[Path, typer.Option("--file", help="Registry YAML")]
 
@@ -187,6 +192,7 @@ def dispatch_cmd(
     with db.connect(settings.require_database_url()) as conn:
         summary = dispatch(conn, settings, adapters=ADAPTERS, source_types=source_type)
         processed = None if summary.stopped_for_time else process(conn, settings)
+        delivered = _run_outbox(conn, settings)
     typer.echo(
         f"leased={summary.leased} ok={summary.succeeded} partial={summary.partial} "
         f"failed={summary.failed} skipped={summary.skipped}"
@@ -194,6 +200,7 @@ def dispatch_cmd(
     )
     if processed is not None:
         _echo_process(processed)
+    typer.echo(delivered)
     if summary.failed:
         raise typer.Exit(1)
 
@@ -208,6 +215,25 @@ def _echo_process(p: object) -> None:
         f"deterministic={p.assessed_deterministic} ai_errors={p.ai_errors} "
         f"new_events={p.new_events} follow_ups={p.material_changes} lanes: {lanes}"
         + (" (AI budget reached)" if p.budget_stopped else "")
+    )
+
+
+def _run_outbox(conn: psycopg.Connection, settings: Settings) -> str:
+    """Queue alerts for newly assessed events, deliver them, send admin notices."""
+    from tftp.adapters.base import utcnow
+    from tftp.alerts import queue_alerts
+    from tftp.outbox import admin_notices, deliver
+
+    now = utcnow()
+    queued = queue_alerts(conn, settings, now)
+    d = deliver(conn, settings, now)
+    notices = admin_notices(conn, settings, now)
+    return (
+        f"alerts: queued={queued.queued} (follow-ups {queued.follow_ups}) mode={d.mode}"
+        + (" PAUSED" if d.paused else "")
+        + f" sent={d.sent} previewed={d.previewed} retry={d.retry_later} failed={d.failed} "
+        f"ambiguous={d.ambiguous + d.recovered_ambiguous} expired={d.expired} "
+        f"admin_notices={len(notices)}"
     )
 
 
@@ -285,6 +311,119 @@ def x_resolve_ids(
                 reason = (info or {}).get("error", "not found")
                 typer.echo(f"MISSING @{r['handle']}: {reason}")
         conn.commit()
+
+
+@alerts_app.command("deliver")
+def alerts_deliver() -> None:
+    """Queue alerts for assessed events and deliver them (respects all safety switches)."""
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        typer.echo(_run_outbox(conn, settings))
+
+
+@alerts_app.command("preview")
+def alerts_preview(
+    limit: Annotated[int, typer.Option(help="How many alerts to show")] = 5,
+    status: Annotated[str, typer.Option(help="pending, previewed, sent, ...")] = "pending",
+) -> None:
+    """Print rendered alerts exactly as Telegram would receive them (HTML). Sends nothing."""
+    from tftp.adapters.base import utcnow
+    from tftp.alerts import queue_alerts
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        queue_alerts(conn, settings, utcnow())
+        rows = conn.execute(
+            "SELECT id, classification, status, created_at, rendered_text FROM alerts "
+            "WHERE status = %s ORDER BY created_at DESC LIMIT %s",
+            (status, limit),
+        ).fetchall()
+    for r in rows:
+        typer.echo(f"----- alert {r['id']} [{r['classification']}] {r['status']} {r['created_at']}")
+        typer.echo(r["rendered_text"])
+    typer.echo(f"{len(rows)} alert(s)")
+
+
+@alerts_app.command("status")
+def alerts_status() -> None:
+    """Delivery mode, pause state and alert counts."""
+    from tftp.outbox import is_paused, mode
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        counts = conn.execute(
+            "SELECT status, count(*) AS n FROM alerts GROUP BY status ORDER BY status"
+        ).fetchall()
+        paused = is_paused(conn)
+    typer.echo(
+        f"mode={mode(settings)} channel={settings.telegram_channel} paused={paused} "
+        f"lanes={','.join(settings.alert_lane_list())}"
+    )
+    typer.echo(" ".join(f"{r['status']}={r['n']}" for r in counts) or "no alerts yet")
+
+
+@alerts_app.command("pause")
+def alerts_pause() -> None:
+    """Stop channel delivery (admin notices continue). Pending alerts wait, then expire."""
+    from tftp.outbox import set_paused
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        set_paused(conn, True)
+    typer.echo("Channel delivery paused.")
+
+
+@alerts_app.command("resume")
+def alerts_resume() -> None:
+    """Resume channel delivery."""
+    from tftp.outbox import set_paused
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        set_paused(conn, False)
+    typer.echo("Channel delivery resumed.")
+
+
+@alerts_app.command("retry")
+def alerts_retry(alert_id: int) -> None:
+    """Re-queue an ambiguous or failed alert after checking it never reached the channel."""
+    from tftp.outbox import retry_alert
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        ok = retry_alert(conn, alert_id)
+    if not ok:
+        typer.echo(f"Alert {alert_id} is not ambiguous or failed; nothing changed.")
+        raise typer.Exit(1)
+    typer.echo(f"Alert {alert_id} queued again.")
+
+
+@telegram_app.command("test")
+def telegram_test(
+    to: Annotated[str, typer.Option(help="test, production or admin")] = "test",
+    yes: Annotated[bool, typer.Option("--yes", help="Confirm sending a real message")] = False,
+) -> None:
+    """Send one plain test message to a private chat to check the bot token and chat ID."""
+    from tftp import telegram
+
+    settings = _settings()
+    chat = {
+        "test": settings.telegram_test_channel_id,
+        "production": settings.telegram_prod_channel_id,
+        "admin": settings.telegram_admin_chat_id,
+    }.get(to)
+    if to not in ("test", "production", "admin") or not chat:
+        typer.echo(f"No chat ID configured for {to!r}.")
+        raise typer.Exit(1)
+    if not yes:
+        typer.echo(f"Would send a test message to the {to} chat. Re-run with --yes.")
+        raise typer.Exit(1)
+    result = telegram.send_message(
+        settings, chat, "<b>TFTP Intelligence</b> test message. No action needed."
+    )
+    typer.echo(f"{result.status}" + (f": {result.error}" if result.error else ""))
+    if result.status != "sent":
+        raise typer.Exit(1)
 
 
 @app.command("health")
