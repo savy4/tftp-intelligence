@@ -88,7 +88,7 @@ Estimates, not quotes. All paid features start disabled. Ingesting *all* posts f
 
 ## 8. Open compliance questions
 
-1. Does X permit sending post text to a third-party AI provider for inference? (Not addressed in the policy pages; ask X or keep `X_CONTENT_TO_AI_ENABLED=false`.)
+1. Does X permit sending post text to a third-party AI provider for inference? (Not addressed directly in the policy pages; training is banned, inference is a gray area.) Matt decided on 10 Dec 2026 to allow it (`X_CONTENT_TO_AI_ENABLED=true`) together with a 10-day purge of stored X post text (`X_RETENTION_DAYS`, `retention.py`).
 2. X deleted-post handling: confirm current Developer Agreement obligations and implement deletion sync if required.
 3. Copyright: store short excerpts and references only, not full articles.
 
