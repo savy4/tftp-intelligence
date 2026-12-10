@@ -397,9 +397,10 @@ x_accounts:
     enabled: true
     interval_min: 15
     topics: []
-  # axon_us: not found on X (lookup 10 Dec 2026); left disabled until the right handle is known.
-  - handle: axon_us
-    url: https://x.com/axon_us
+  # axon_enterprise: corrected by Matt 10 Dec 2026 (axon_us does not exist). Needs an ID lookup
+  # before it can be enabled.
+  - handle: axon_enterprise
+    url: https://x.com/axon_enterprise
     group: tier5
     note: "Surveillance industry"
     user_id: null
