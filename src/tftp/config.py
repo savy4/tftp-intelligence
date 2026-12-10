@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     x_retention_days: int = Field(default=10, ge=1, le=30)
     # Show X post text in Telegram alerts (private channels only). Off by default.
     x_post_text_in_alerts: bool = False
+    # Longer posts get Telegram's link preview instead of a quote.
+    x_post_text_max_chars: int = Field(default=600, ge=100, le=3000)
     x_include_replies: bool = True
     x_include_quotes: bool = True
     x_search_max_results: int = Field(default=10, ge=10, le=100)

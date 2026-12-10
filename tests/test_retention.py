@@ -59,3 +59,16 @@ def test_keeps_recent_x_and_other_sources(conn):
     assert purge_x_content(conn, NOW, 10) == 0
     titles = [r["title"] for r in conn.execute("SELECT title FROM source_items ORDER BY id")]
     assert all(titles)
+
+
+def test_purge_strips_quoted_post_from_stored_alerts(conn):
+    eid = _x_event(conn, days_old=11)
+    conn.execute(
+        "INSERT INTO alerts (event_id, event_version, classification, rendered_text, status) "
+        "VALUES (%s, 1, 'standard', %s, 'sent')",
+        (eid, "<b>STANDARD</b>\n<blockquote>post words</blockquote>\nSource: link"),
+    )
+    conn.commit()
+    purge_x_content(conn, NOW, 10)
+    text = conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
+    assert "post words" not in text and "Source: link" in text

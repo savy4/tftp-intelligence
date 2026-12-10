@@ -35,7 +35,10 @@ class SendResult:
     retry_after: int | None = None
 
 
-def send_message(settings: Settings, chat_id: str, text: str) -> SendResult:
+def send_message(
+    settings: Settings, chat_id: str, text: str, preview_url: str | None = None
+) -> SendResult:
+    """Send HTML text. Link previews are off unless `preview_url` names the link to preview."""
     if not settings.telegram_bot_token:
         return SendResult("failed", error="TELEGRAM_BOT_TOKEN is not set")
     token = settings.telegram_bot_token.get_secret_value()
@@ -43,7 +46,11 @@ def send_message(settings: Settings, chat_id: str, text: str) -> SendResult:
         "chat_id": chat_id,
         "text": text,
         "parse_mode": "HTML",
-        "link_preview_options": {"is_disabled": True},
+        "link_preview_options": (
+            {"url": preview_url, "prefer_large_media": False, "show_above_text": False}
+            if preview_url
+            else {"is_disabled": True}
+        ),
     }
     try:
         res = base.HTTP.request("POST", f"{API}/bot{token}/sendMessage", json=body)
