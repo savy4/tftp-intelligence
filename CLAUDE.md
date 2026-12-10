@@ -23,7 +23,7 @@ TFTP Intelligence Engine: a private surveillance-news lead finder for The Free T
 - No dedicated protest/organizing-event alert type. No profiling of individuals or tracking of anyone's activity or whereabouts.
 - No `expansions` by default (billable since 22 Nov 2026). Request only needed fields.
 - Store post and user IDs as text. Persist each page before advancing `since_id`.
-- Telegram alerts link to X posts and use our own summary; do not paste post text automatically.
+- Telegram alerts link to X posts and use our own summary. Post text is quoted only when `X_POST_TEXT_IN_ALERTS=true` (Matt's call, 10 Dec 2026; private channels only).
 - Do not send X post text to the AI provider (Anthropic Claude) unless `X_CONTENT_TO_AI_ENABLED=true` (Matt approved this on 10 Dec 2026, paired with the purge below).
 - Stored X post text is purged after `X_RETENTION_DAYS` (default 10) by `tftp run`; IDs, links, scores and alerts stay.
 

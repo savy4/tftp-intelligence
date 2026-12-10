@@ -187,6 +187,11 @@ def render(cand: dict, evidence: list[dict], follow_up: bool, settings: Settings
     )
 
     sections: list[tuple[str, str]] = []  # (name, html); later ones are dropped first
+    if is_x and settings.x_post_text_in_alerts and primary.get("excerpt"):
+        # Matt's decision (10 Dec 2026): show the post itself in the private channel.
+        sections.append(
+            ("post", f"<blockquote>{esc(_clip(primary['excerpt'], 1000))}</blockquote>")
+        )
     if ai:
         if out.get("factual_summary"):
             sections.append(("summary", esc(_clip(out["factual_summary"], 700))))

@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     x_timeline_bootstrap_max_posts: int = Field(default=10, ge=1, le=100)
     x_include_reposts: bool = False
     x_retention_days: int = Field(default=10, ge=1, le=30)
+    # Show X post text in Telegram alerts (private channels only). Off by default.
+    x_post_text_in_alerts: bool = False
     x_include_replies: bool = True
     x_include_quotes: bool = True
     x_search_max_results: int = Field(default=10, ge=10, le=100)

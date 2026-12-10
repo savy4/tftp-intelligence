@@ -117,7 +117,7 @@ def test_lanes_and_age_filter(conn, monkeypatch):
     assert alerts.queue_alerts(conn, only_breaking, NOW).queued == 0
 
 
-def test_x_post_text_never_pasted_without_ai(conn, settings):
+def test_x_post_text_not_pasted_by_default(conn, settings):
     make_event(
         conn,
         source_type="x_account",
@@ -131,6 +131,21 @@ def test_x_post_text_never_pasted_without_ai(conn, settings):
     assert "RAW POST TEXT" not in text
     assert "Post by @EFF on X" in text
     assert 'href="https://x.com/i/web/status/123"' in text
+
+
+def test_x_post_text_quoted_when_enabled(conn, monkeypatch):
+    s = settings_with(monkeypatch, x_post_text_in_alerts="true")
+    make_event(
+        conn,
+        source_type="x_account",
+        author="@EFF",
+        title="Flock <cameras> & more",
+        excerpt="Flock <cameras> & more",
+        url="https://x.com/i/web/status/124",
+    )
+    alerts.queue_alerts(conn, s, NOW)
+    text = conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
+    assert "<blockquote>Flock &lt;cameras&gt; &amp; more</blockquote>" in text
 
 
 def test_ai_alert_uses_model_wording_escaped(conn, settings):
