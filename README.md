@@ -10,7 +10,7 @@ It is not a public news digest and never autopublishes. No news means no alert.
 
 **Milestone 4 (Telegram) merged;** test message delivered to the private test channel. Assessed events in the alert lanes become alerts (one per event version, so follow-ups work and reprocessing never duplicates). A durable outbox delivers them to a private Telegram channel with every attempt recorded, ambiguous failures never auto-retried, a pause switch, expiry of stale alerts, and admin notices for budget hits, delivery problems and failing sources. Delivery is off by default; `NOTIFICATIONS_ENABLED=true` with `DRY_RUN=true` marks alerts as previewed without sending.
 
-**Milestone 5 (cloud) in review.** One scheduled job, `tftp run`, every 5 minutes on Railway against Supabase Postgres: migrate, sync sources, collect, process, deliver, admin notices, daily health report. The 8 live-tested free sources are enabled; X accounts stay disabled. Setup steps: [docs/deploy.md](docs/deploy.md).
+**Milestone 5 (cloud) merged and running on Railway in dry-run mode.** One scheduled job, `tftp run`, every 5 minutes on Railway against Supabase Postgres: migrate, sync sources, collect, process, deliver, admin notices, daily health report. The 8 live-tested free sources are enabled; X accounts stay disabled. Setup steps: [docs/deploy.md](docs/deploy.md).
 
 - Original brief: [TFTP-Intelligence-Action-Plan.md](TFTP-Intelligence-Action-Plan.md)
 - Reviewed plan, architecture, schema, costs and compliance notes: [docs/implementation-plan.md](docs/implementation-plan.md)

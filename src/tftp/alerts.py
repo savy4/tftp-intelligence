@@ -107,8 +107,8 @@ def queue_alerts(conn: psycopg.Connection, settings: Settings, now: datetime) ->
         row = conn.execute(
             """
             INSERT INTO alerts (event_id, event_version, assessment_id, classification,
-                                rendered_text, lane, score)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                                rendered_text, lane, score, created_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (event_id, event_version) DO NOTHING RETURNING id
             """,
             (
@@ -119,6 +119,7 @@ def queue_alerts(conn: psycopg.Connection, settings: Settings, now: datetime) ->
                 text,
                 cand["lane"],
                 cand["score_total"],
+                now,
             ),
         ).fetchone()
         if row:
