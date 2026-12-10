@@ -245,10 +245,12 @@ class FakeSender:
         self.results = list(results)
         self.calls = []
         self.previews = []
+        self.markups = []
 
-    def __call__(self, settings, chat_id, text, preview_url=None):
+    def __call__(self, settings, chat_id, text, preview_url=None, reply_markup=None):
         self.calls.append((chat_id, text))
         self.previews.append(preview_url)
+        self.markups.append(reply_markup)
         if self.results:
             return self.results.pop(0)
         return telegram.SendResult("sent", message_id=str(len(self.calls)))

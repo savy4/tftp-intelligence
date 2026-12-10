@@ -174,10 +174,14 @@ def deliver(
             ),
         ).fetchone()["attempt"]
         conn.commit()
+        extra: dict = {}
         if alert.get("preview_url"):
-            result = sender(settings, chat_id, alert["rendered_text"], alert["preview_url"])
-        else:
-            result = sender(settings, chat_id, alert["rendered_text"])
+            extra["preview_url"] = alert["preview_url"]
+        if settings.telegram_feedback_enabled:
+            from tftp.feedback import keyboard
+
+            extra["reply_markup"] = keyboard(alert["id"])
+        result = sender(settings, chat_id, alert["rendered_text"], **extra)
         _record(conn, settings, alert, attempt, result, now, summary)
         if result.status == "retry" and result.retry_after is not None:
             summary.rate_limited = True
@@ -211,8 +215,16 @@ def _record(
     if result.status == "sent":
         conn.execute(
             "UPDATE alerts SET status = 'sent', sent_at = %s, claimed_at = NULL, "
-            "channel = %s, telegram_message_id = %s, last_error = NULL WHERE id = %s",
-            (now, settings.telegram_channel, result.message_id, alert["id"]),
+            "channel = %s, telegram_message_id = %s, last_error = NULL, "
+            "feedback_markup_at = CASE WHEN %s THEN %s END WHERE id = %s",
+            (
+                now,
+                settings.telegram_channel,
+                result.message_id,
+                settings.telegram_feedback_enabled,
+                now,
+                alert["id"],
+            ),
         )
         summary.sent += 1
     elif result.status == "ambiguous":

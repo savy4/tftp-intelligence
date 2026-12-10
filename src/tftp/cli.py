@@ -222,9 +222,11 @@ def _run_outbox(conn: psycopg.Connection, settings: Settings) -> str:
     """Queue alerts for newly assessed events, deliver them, send admin notices."""
     from tftp.adapters.base import utcnow
     from tftp.alerts import queue_alerts
-    from tftp.outbox import admin_notices, deliver
+    from tftp.feedback import collect
+    from tftp.outbox import admin_notices, deliver, mode
 
     now = utcnow()
+    fb = collect(conn, settings) if mode(settings) == "live" else None
     queued = queue_alerts(conn, settings, now)
     d = deliver(conn, settings, now)
     notices = admin_notices(conn, settings, now)
@@ -234,7 +236,35 @@ def _run_outbox(conn: psycopg.Connection, settings: Settings) -> str:
         + f" sent={d.sent} previewed={d.previewed} retry={d.retry_later} failed={d.failed} "
         f"ambiguous={d.ambiguous + d.recovered_ambiguous} expired={d.expired} "
         f"admin_notices={len(notices)}"
+        + (
+            f" feedback: votes={fb.votes} comments={fb.comments} buttons_added={fb.buttons_added}"
+            if fb and (fb.updates or fb.buttons_added)
+            else ""
+        )
     )
+
+
+feedback_app = typer.Typer(help="Staff feedback from Telegram.", no_args_is_help=True)
+app.add_typer(feedback_app, name="feedback")
+
+
+@feedback_app.command("list")
+def feedback_list(days: Annotated[int, typer.Option(help="Look back this many days")] = 7) -> None:
+    """Votes and comments on recent alerts, newest first."""
+    from tftp.feedback import recent
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        rows = recent(conn, days)
+    if not rows:
+        typer.echo("No feedback yet.")
+        return
+    for r in rows:
+        what = r["verdict"] if r["kind"] == "vote" else f"comment: {r['comment']}"
+        typer.echo(
+            f"{r['created_at']:%Y-%m-%d %H:%M} {r['public_id']} [{r['lane']} {r['score']}] "
+            f"{r['telegram_user_name'] or '?'}: {what} | {r['title'][:80]}"
+        )
 
 
 @app.command("run")
