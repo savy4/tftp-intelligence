@@ -127,3 +127,20 @@ def test_time_budget_releases_unstarted_leases(conn, settings):
     assert summary.skipped == 1
     leased = conn.execute("SELECT count(*) AS n FROM sources WHERE lease_owner IS NOT NULL")
     assert leased.fetchone()["n"] == 0
+
+
+@pytest.mark.db
+def test_budget_cap_is_a_skip_not_a_failure(conn, settings):
+    from decimal import Decimal
+
+    from tftp import budget
+
+    _seed(conn, n=1)
+
+    def adapter(conn_, source, settings_):
+        raise budget.BudgetExceededError("x", "daily", Decimal("2"), Decimal("2"))
+
+    summary = dispatch(conn, settings, adapters={"x_account": adapter})
+    assert (summary.skipped, summary.failed) == (1, 0)
+    row = conn.execute("SELECT failure_count FROM sources").fetchone()
+    assert row["failure_count"] == 0
