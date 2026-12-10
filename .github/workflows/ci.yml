@@ -34,3 +34,17 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run tftp config validate
       - run: uv run pytest
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the scheduled-job image (not pushed)
+        run: docker build -t tftp-intelligence:ci .
+      - name: Image starts and refuses to run without configuration
+        run: |
+          set +e
+          docker run --rm tftp-intelligence:ci > out.txt 2>&1
+          code=$?
+          cat out.txt
+          test "$code" -ne 0 && grep -q "DATABASE_URL is not set" out.txt

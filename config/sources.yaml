@@ -470,7 +470,7 @@ x_searches:
     daily_post_cap: 30
 
 direct_sources:
-  # Every entry is disabled until `tftp sources test <key>` shows it parses correctly.
+  # Each entry is enabled only after `tftp sources test <key>` showed it parses correctly.
   # Live-tested OK on 10 Dec 2026: flock_newsroom, palantir_ir_news, federal_register,
   # usaspending, media_404, eff_updates, palantir_edgar (needs SEC_EDGAR_USER_AGENT set
   # in the environment), sam_gov (key works; search terms revised, see below).
@@ -480,6 +480,7 @@ direct_sources:
   # the guessed URL returned HTTP 400 and the site blocks non-browser clients (403).
   - id: flock_newsroom
     type: webpage
+    enabled: true
     url: https://www.flocksafety.com/press-center
     entity: flock
     interval_min: 60
@@ -489,23 +490,27 @@ direct_sources:
   # from a public Q4 JSON feed. Live-tested 10 Dec 2026: 58 releases for 2026.
   - id: palantir_ir_news
     type: q4_press_api
+    enabled: true
     url: https://investors.palantir.com
     entity: palantir
     interval_min: 15
     timezone: America/New_York  # feed gives US Eastern clock times without an offset
   - id: palantir_edgar  # CIK verified live: filings name Palantir Technologies Inc.
     type: sec_edgar
+    enabled: true
     cik: "0001321655"
     entity: palantir
     interval_min: 60
     forms: ["8-K", "10-K", "10-Q", "S-1", "S-3", "DEF 14A", "SC 13D", "SC 13G"]
   - id: federal_register
     type: federal_register_api
+    enabled: true
     terms: ["Palantir", "Flock Safety", "license plate reader", "facial recognition"]
     interval_min: 60
     lookback_days: 7
   - id: usaspending
     type: usaspending_api
+    enabled: true
     recipients: ["Palantir", "Flock Group"]
     interval_min: 1440
     lookback_days: 30
@@ -514,18 +519,21 @@ direct_sources:
   # so search the words agencies actually put in solicitation titles.
   - id: sam_gov  # needs SAM_GOV_API_KEY
     type: sam_gov_api
+    enabled: true
     terms: ["license plate", "ALPR", "facial recognition", "biometric", "surveillance",
             "cell-site simulator", "video analytics"]
     interval_min: 1440
     lookback_days: 7
   - id: media_404
     type: rss
+    enabled: true
     url: https://www.404media.co/rss/
     interval_min: 60
     provenance: original_reporting
     priority: 70
   - id: eff_updates
     type: rss
+    enabled: true
     url: https://www.eff.org/rss/updates.xml
     interval_min: 60
     provenance: original_reporting

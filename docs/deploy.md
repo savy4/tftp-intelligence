@@ -1,0 +1,72 @@
+# Deploying to Supabase + Railway (Milestone 5)
+
+The service is one short job that Railway starts every 5 minutes: `tftp run`. It
+applies migrations, syncs `config/sources.yaml`, collects due sources, processes new
+items, queues and delivers alerts, sends admin notices, and once a day sends the health
+report. Then it exits. Nothing listens on a port.
+
+Deploying needs Matt's approval. Live Telegram delivery (`NOTIFICATIONS_ENABLED=true`,
+`DRY_RUN=false`) and every paid switch need separate approval.
+
+## 1. Supabase (database)
+
+1. Create a project at https://supabase.com/dashboard (the free plan is enough for the
+   pilot). Save the database password in your password manager.
+2. Open **Connect** and copy the **Session pooler** connection string. It looks like
+   `postgresql://postgres.<ref>:<password>@aws-<n>-<region>.pooler.supabase.com:5432/postgres`.
+   - Use the session pooler. Railway reaches Supabase over IPv4, and the direct
+     connection is IPv6-only on the free plan.
+   - Don't use the transaction pooler (port 6543). It drops the session locks the job
+     relies on, and the config check rejects it.
+   - Percent-encode special characters in the password.
+3. You don't create any tables. The first run applies the migrations.
+
+A free project pauses after about 7 days without activity. The 5-minute job keeps it
+active, and the daily report flags any gap in runs.
+
+## 2. Railway (scheduler)
+
+1. Create a project at https://railway.com and choose **Deploy from GitHub repo**:
+   `savy4/tftp-intelligence`, branch `main`. Railway builds the `Dockerfile`.
+2. In the service's **Settings**:
+   - **Cron Schedule**: `*/5 * * * *` (UTC; 5 minutes is Railway's minimum).
+   - **Restart Policy**: Never. The job exits after each run. If a run is still going
+     when the next one is due, Railway skips the new one.
+   - Leave networking off. No public domain is needed.
+3. In **Variables**, add the values below. Never commit them.
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | Supabase session pooler string |
+| `SEC_EDGAR_USER_AGENT` | `Matt Agorist contact@thefreethoughtproject.com` |
+| `SAM_GOV_API_KEY` | from your `.env` |
+| `TELEGRAM_BOT_TOKEN` | from your `.env` |
+| `TELEGRAM_TEST_CHANNEL_ID` | from your `.env` |
+| `TELEGRAM_ADMIN_CHAT_ID` | from your `.env` |
+| `NOTIFICATIONS_ENABLED` | `true` (alerts are marked "previewed", nothing is sent while `DRY_RUN=true`) |
+| `DRY_RUN` | `true` until live test-channel delivery is approved |
+
+Every other setting has a safe default (see `.env.example`). The X, Claude and web
+search switches stay `false`.
+
+## 3. Check it
+
+- Railway's cron runs list shows each run and its log. A healthy run prints a line like
+  `leased=… ok=… failed=0` and an `alerts: … mode=dry_run` line.
+- From a laptop with `DATABASE_URL` pointed at Supabase, `uv run tftp health --report`
+  prints the same report the admin chat receives.
+- Once `DRY_RUN=false` is approved, the daily report and admin notices go to Matt's
+  chat, and alerts go to the test channel.
+
+## Going live, step by step (each needs approval)
+
+1. `DRY_RUN=false`: alerts go to the private **test** channel.
+2. `TELEGRAM_PROD_CHANNEL_ID` + `TELEGRAM_CHANNEL=production`: alerts go to the staff
+   channel.
+3. Claude: `ANTHROPIC_API_KEY`, the `ANTHROPIC_*` model and price settings, budget caps,
+   then `AI_ANALYSIS_ENABLED=true`.
+4. X: bearer token and prices, run `tftp x resolve-ids --yes`, enable approved accounts
+   in `config/sources.yaml`, then `X_API_ENABLED=true`.
+
+To stop alerts at any time, run `tftp alerts pause`, or set `NOTIFICATIONS_ENABLED=false`
+in Railway. To stop everything, remove the Cron Schedule.

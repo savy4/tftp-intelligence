@@ -8,7 +8,9 @@ It is not a public news digest and never autopublishes. No news means no alert.
 
 **Milestone 3 (X and AI) merged.** Adds the official X API adapters (account timelines and capped keyword search), daily/monthly budget caps enforced before every paid call, Claude screening and structured assessment with evidence checks, event clustering with follow-up detection, and 100-point scoring with lanes. Everything paid is off by default and covered by mocked tests only; no live X or Claude API call has been made yet.
 
-**Milestone 4 (Telegram) in review.** Assessed events in the alert lanes become alerts (one per event version, so follow-ups work and reprocessing never duplicates). A durable outbox delivers them to a private Telegram channel with every attempt recorded, ambiguous failures never auto-retried, a pause switch, expiry of stale alerts, and admin notices for budget hits, delivery problems and failing sources. Delivery is off by default; `NOTIFICATIONS_ENABLED=true` with `DRY_RUN=true` marks alerts as previewed without sending.
+**Milestone 4 (Telegram) merged;** test message delivered to the private test channel. Assessed events in the alert lanes become alerts (one per event version, so follow-ups work and reprocessing never duplicates). A durable outbox delivers them to a private Telegram channel with every attempt recorded, ambiguous failures never auto-retried, a pause switch, expiry of stale alerts, and admin notices for budget hits, delivery problems and failing sources. Delivery is off by default; `NOTIFICATIONS_ENABLED=true` with `DRY_RUN=true` marks alerts as previewed without sending.
+
+**Milestone 5 (cloud) in review.** One scheduled job, `tftp run`, every 5 minutes on Railway against Supabase Postgres: migrate, sync sources, collect, process, deliver, admin notices, daily health report. The 8 live-tested free sources are enabled; X accounts stay disabled. Setup steps: [docs/deploy.md](docs/deploy.md).
 
 - Original brief: [TFTP-Intelligence-Action-Plan.md](TFTP-Intelligence-Action-Plan.md)
 - Reviewed plan, architecture, schema, costs and compliance notes: [docs/implementation-plan.md](docs/implementation-plan.md)
@@ -66,7 +68,8 @@ Lint: `uv run ruff check . && uv run ruff format --check .`
 | `tftp sources list [--enabled]` | Show sources and their status |
 | `tftp sources test KEY` | Fetch and parse one source from the YAML (even if disabled) and print what it finds, with date confidence and freshness. Writes nothing. Refuses paid (X) sources |
 | `tftp dispatch [--type T]` | One scheduler cycle: lease due sources, run adapters within the time budget, exit |
-| `tftp health` | DB reachable, migrations current, source status |
+| `tftp run` | The scheduled job (what Railway runs): migrate, sync, dispatch, process, deliver, notices, daily report |
+| `tftp health [--report]` | DB reachable, migrations current, source status; `--report` prints the daily admin report |
 | `tftp process [--limit N]` | Screen, score and cluster new items into events (AI only if enabled and within budget). `dispatch` runs this after collecting |
 | `tftp usage` | Paid API spend today and this month against the caps |
 | `tftp x resolve-ids --yes` | One batched X user lookup (paid, about $0.01 per account) to store stable user IDs |
