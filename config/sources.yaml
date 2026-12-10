@@ -411,10 +411,12 @@ x_accounts:
     enabled: false
     interval_min: 15
     topics: []
-  - handle: MotorolaSolutions
-    url: https://x.com/MotorolaSolutions
+  # The action plan listed @MotorolaSolutions, which is longer than X's 15-character
+  # handle limit, so it cannot exist. @MotoSolutions is the likely handle: verify.
+  - handle: MotoSolutions
+    url: https://x.com/MotoSolutions
     group: tier5
-    note: "Surveillance industry"
+    note: "Surveillance industry (handle corrected from plan; verify)"
     user_id: null
     enabled: false
     interval_min: 15
