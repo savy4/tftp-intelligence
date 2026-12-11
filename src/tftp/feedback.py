@@ -3,7 +3,7 @@
 The service runs as a short job every few minutes, so feedback is collected with
 getUpdates at the start of each run, not in real time:
 
-- Buttons: each alert carries 👍 Good lead / 👎 Not useful / 🔁 Already knew.
+- Buttons: each alert carries 👍 Good lead / 👎 Not useful / 🗞️ Old news (we already had it).
   The latest tap per person wins (no toggling: a tap gets no instant confirmation,
   so repeated taps must not cancel out). Button labels show the running counts.
 - Comments: when the channel has a linked discussion group, Telegram copies each
@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 VERDICTS = {
     "good": "👍 Good lead",
     "not_useful": "👎 Not useful",
-    "already_knew": "🔁 Already knew",
+    "already_knew": "🗞️ Old news",
 }
 OFFSET_KEY = "telegram_update_offset"
 MAX_COMMENT = 2000

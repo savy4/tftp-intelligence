@@ -104,7 +104,7 @@ def test_queue_once_and_render_deterministic(conn, settings):
     assert "&lt;b&gt;Flock&lt;/b&gt; &amp; ALPR" in text  # escaped
     assert '<a href="https://example.gov/news/flock">Open source: Example City</a>' in text
     assert "keyword rules" in text
-    assert "(date " not in text and "EST" in text  # verified; America/New_York default
+    assert "(date " not in text and "CST" in text  # verified; America/Chicago default
 
 
 def test_lanes_and_age_filter(conn, monkeypatch):
