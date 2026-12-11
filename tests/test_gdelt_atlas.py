@@ -15,7 +15,7 @@ from tftp.adapters import gdelt
 from tftp.adapters.base import AdapterError
 from tftp.dates import DateStatus
 
-CONFIG = {"terms": ["license plate reader", "ShotSpotter"], "max_detail_fetches": 2}
+CONFIG = {"terms": ["license plate reader", "ShotSpotter"], "max_detail_fetches": 2, "pause_sec": 0}
 
 ARTICLES = {
     "articles": [
@@ -52,6 +52,14 @@ def test_query_ors_terms_and_quotes_phrases():
     assert q["mode"] == ["artlist"] and q["format"] == ["json"] and q["timespan"] == ["120min"]
 
 
+def test_long_term_lists_split_under_gdelt_limit():
+    terms = [f"surveillance term number {i}" for i in range(12)]
+    groups = gdelt.term_groups({"terms": terms})
+    assert len(groups) > 1 and sum(len(g) for g in groups) == 12
+    for g in groups:
+        assert len(gdelt.build_query(g, "US", "english")) <= 150
+
+
 def test_query_needs_terms():
     with pytest.raises(AdapterError):
         gdelt.gdelt_url({"terms": []})
@@ -84,7 +92,7 @@ def test_collect_reads_dates_from_article_pages_not_gdelt(monkeypatch):
     assert undated.published_at is None and undated.date_status == DateStatus.UNKNOWN
     assert undated.title == "ShotSpotter expands"
     gdelt_calls = [c for c in mock.calls if str(c.url).startswith(gdelt.GDELT_DOC_URL)]
-    assert len(gdelt_calls) == 1  # one request per run, whatever the number of terms
+    assert len(gdelt_calls) == 1  # both short terms fit in one query
 
 
 # --------------------------------------------------------------------------- Atlas
