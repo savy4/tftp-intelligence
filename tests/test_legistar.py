@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
@@ -29,15 +29,20 @@ MATTERS = [
 ]
 
 
-def test_url_filters_by_terms_and_date():
-    url = legistar.matters_url("seattle", ["flock", "o'brien"], NOW, 20)
+def test_url_filters_by_date_only():
+    url = legistar.matters_url("seattle", NOW, 1000)
     assert url.startswith("https://webapi.legistar.com/v1/seattle/matters?")
-    flt = parse_qs(urlsplit(url).query)["$filter"][0]
-    assert "MatterLastModifiedUtc ge datetime'2026-12-10T12:00:00'" in flt
-    assert "substringof('flock',tolower(MatterTitle))" in flt
-    assert "'o''brien'" in unquote(flt)  # OData quote escaping
+    q = parse_qs(urlsplit(url).query)
+    assert q["$filter"] == ["MatterLastModifiedUtc ge datetime'2026-12-10T12:00:00'"]
+    assert q["$top"] == ["1000"] and "tolower" not in url
     with pytest.raises(AdapterError):
-        legistar.matters_url("bad/../client", ["x"], NOW, 5)
+        legistar.matters_url("bad/../client", NOW, 5)
+
+
+def test_terms_matched_locally_and_null_titles_skipped():
+    data = [*MATTERS, {"MatterId": 5, "MatterTitle": "Budget amendment"}, {"MatterId": 6}]
+    items = legistar.parse_matters("seattle", data, NOW, ["license plate"])
+    assert [i.external_id for i in items] == ["seattle:9876"]
 
 
 def test_parse_matters():
