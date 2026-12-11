@@ -11,7 +11,7 @@ Config (in config/sources.yaml):
   lookback_days  requests updated in the last N days, default 7
   pause_sec      pause between requests, default 1.1
   max_pages      result pages (50 each) per term, default 3
-  max_agency_lookups  agency/jurisdiction lookups per run for links, default 20
+  max_agency_lookups  agency/jurisdiction lookups per run for links, default 60
 
 Live check (10 Dec 2026): /api_v2/requests/ answers 401 without credentials. API v2
 has no static key (the old profile-page token was API v1): as MuckRock's own
@@ -136,7 +136,7 @@ def _collect(
                 items.setdefault(item.external_id, item)
             url = _next_page(data)
     kept = list(items.values())
-    add_links(kept, headers, pause, int(config.get("max_agency_lookups", 20)))
+    add_links(kept, headers, pause, int(config.get("max_agency_lookups", 60)))
     return kept
 
 
@@ -213,10 +213,10 @@ def add_links(
             continue
         name = agency.get("name")
         if isinstance(name, str) and name.strip():
-            raw["agency_name"] = name.strip()[:200]
-            item.title = (item.title or "").replace(
-                "Records request: ", f"Records request ({raw['agency_name']}): ", 1
-            )[:300]
+            agency_name = raw["agency_name"] = name.strip()[:200]
+            title = (item.title or "").removeprefix("Records request: ")
+            title = title.removesuffix(f"({agency_name})").rstrip(" -:\u2013")
+            item.title = f"Records request ({agency_name}): {title}"[:300]
         if item.url:
             continue
         jur = agency.get("jurisdiction")

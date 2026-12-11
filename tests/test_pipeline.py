@@ -95,6 +95,19 @@ def test_fresh_official_item_with_ai_can_break(conn, monkeypatch):
     assert event["status"] == "awarded" and event["entities"] == ["flock"]
 
 
+def test_muckrock_requests_never_break(conn, monkeypatch):
+    quote = [{"evidence_id": "E1", "quote": "approves Flock Safety ALPR contract"}]
+    _ai_mock(monkeypatch, assessment(supporting_quotes=quote))
+    s = settings_with(monkeypatch, **AI_ENV)
+    src = _source(
+        conn, key="muckrock_api:records", source_type="muckrock_api", provenance="primary"
+    )
+    _item(conn, src, "1", "Council approves Flock Safety ALPR contract", hours_ago=0.5)
+    pipeline.process(conn, s, now=NOW)
+    (row,) = _assessment_rows(conn)
+    assert row["lane"] != "breaking"
+
+
 def test_unverifiable_quote_lowers_evidence_below_breaking(conn, monkeypatch):
     _ai_mock(monkeypatch)  # quote not present in the stored title/excerpt
     s = settings_with(monkeypatch, **AI_ENV)

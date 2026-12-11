@@ -105,6 +105,21 @@ def test_failed_lookup_keeps_item_without_link(monkeypatch):
     assert item.url is None and item.title.startswith("Records request: ")
 
 
+def test_title_drops_repeated_agency(monkeypatch):
+    data = {
+        "next": None,
+        "results": [dict(DATA["results"][0], title="ALPR logs (Denver Police Department)")],
+    }
+    mock = install(monkeypatch)
+    mock.add(muckrock.TOKEN_URL, lambda r: httpx.Response(200, json=TOKENS))
+    mock.add(muckrock.API, lambda r: httpx.Response(200, json=data))
+    _lookups(mock)
+    source = {"config": {"terms": ["Flock"], "pause_sec": 0}}
+    (item,) = muckrock._collect(None, source, {}, NOW, _login(monkeypatch))
+    assert item.title == "Records request (Denver Police Department): ALPR logs"
+    assert item.url == "https://www.muckrock.com/foi/denver-1/flock-safety-contract-101/"
+
+
 def test_request_page_rejects_odd_slugs():
     assert muckrock.request_page({"id": 1, "slug": "denver"}, "a-b", "9") == (
         "https://www.muckrock.com/foi/denver-1/a-b-9/"
