@@ -53,6 +53,10 @@ def test_collect_keeps_completed_and_dedupes(monkeypatch):
         "Records request (Denver Police Department): Flock Safety contract and data-sharing records"
     )
     assert item.url == "https://www.muckrock.com/foi/denver-1/flock-safety-contract-101/"
+    assert item.summary == (
+        "Request status: completed, records released (latest update 09 Dec 2026)."
+        " Requested: All contracts with Flock Safety"
+    )
     login, *rest = mock.calls
     assert login.method == "POST"
     assert json.loads(login.content) == {"username": "tftp", "password": "pw"}

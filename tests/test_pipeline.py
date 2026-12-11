@@ -231,6 +231,21 @@ def test_similar_titles_same_entity_cluster(conn, monkeypatch):
     assert a.event_id == b.event_id
 
 
+def test_muckrock_requests_to_different_agencies_stay_separate(conn, monkeypatch):
+    install(monkeypatch)
+    src = _source(conn, key="muckrock_api:records", source_type="muckrock_api")
+    _item(conn, src, "1", "Records request (Healdsburg PD): Flock Safety ALPR audit logs")
+    _item(conn, src, "2", "Records request (Santa Rosa PD): Flock Safety ALPR audit logs")
+    rows = [
+        dict(r, source_type="muckrock_api")
+        for r in conn.execute("SELECT * FROM source_items ORDER BY id").fetchall()
+    ]
+    kw = {"entities": ["flock"], "status": "other", "jurisdiction": None, "now": NOW}
+    a = events.match_or_create(conn, rows[0], title=rows[0]["title"], **kw)
+    b = events.match_or_create(conn, rows[1], title=rows[1]["title"], **kw)
+    assert a.event_id != b.event_id
+
+
 def test_unrelated_titles_do_not_cluster(conn, monkeypatch):
     install(monkeypatch)
     src = _source(conn)
