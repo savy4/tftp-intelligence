@@ -17,6 +17,7 @@ LIVE_TESTED = {
     "media_404",
     "eff_updates",
     "legistar_councils",  # live-tested on 21 clients, approved 11 Dec 2026
+    "muckrock_records",  # live-tested 11 Dec 2026, approved the same day
 }
 
 
