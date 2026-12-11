@@ -158,9 +158,18 @@ def _collect(
     for i, terms in enumerate(term_groups(config)):
         if i and pause:
             time.sleep(pause)
-        res = base.HTTP.get(gdelt_url(config, terms), headers={"Accept": "application/json"})
-        check_status(res, GDELT_DOC_URL)
-        for art in parse_articles(res.content, config.get("exclude_domains")):
+        try:
+            res = base.HTTP.get(gdelt_url(config, terms), headers={"Accept": "application/json"})
+            check_status(res, GDELT_DOC_URL)
+            found = parse_articles(res.content, config.get("exclude_domains"))
+        except (AdapterError, UnsafeURLError, ResponseTooLargeError, httpx.HTTPError) as exc:
+            if i == 0:
+                raise  # nothing collected yet: let the run record the failure
+            # Keep what earlier queries found; the overlapping window retries the rest.
+            log.info("gdelt.partial", extra={"query": i, "error": str(exc)[:200]})
+            cursor["partial_at"] = now.isoformat()
+            break
+        for art in found:
             key = canonicalize_url(art["url"])
             if key not in seen:
                 seen.add(key)

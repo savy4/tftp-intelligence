@@ -22,7 +22,7 @@ import psycopg
 from tftp import ai, budget, events, scoring
 from tftp.adapters.base import utcnow
 from tftp.config import Settings
-from tftp.dates import Freshness, classify_freshness
+from tftp.dates import Freshness, classify_freshness, council_freshness
 from tftp.screening import Screen, Screener, default_screener
 
 log = logging.getLogger(__name__)
@@ -149,13 +149,22 @@ def process(
             summary.screened_out += 1
             conn.commit()
             continue
-        fresh = classify_freshness(
-            row.get("published_at"),
-            row["date_status"],
-            now,
-            settings.breaking_window_hours,
-            settings.standard_window_hours,
-        )
+        if row.get("source_type") == "legistar_api":
+            fresh = council_freshness(
+                row.get("published_at"),
+                row.get("event_at"),
+                row.get("updated_at_source"),
+                now,
+                settings.standard_window_hours,
+            )
+        else:
+            fresh = classify_freshness(
+                row.get("published_at"),
+                row["date_status"],
+                now,
+                settings.breaking_window_hours,
+                settings.standard_window_hours,
+            )
         worth_ai = fresh in (Freshness.BREAKING_ELIGIBLE, Freshness.STANDARD) or row.get(
             "provenance"
         ) in ("primary", "official")

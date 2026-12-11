@@ -69,3 +69,32 @@ def test_collect_fails_when_every_client_fails(monkeypatch):
     source = {"config": {"clients": ["nowhere"], "terms": ["flock"]}}
     with pytest.raises(AdapterError):
         legistar._collect(None, source, {}, NOW, settings_with(monkeypatch))
+
+
+def test_dates_for_freshness_and_title_cleanup():
+    m = {
+        **MATTERS[0],
+        "MatterTitle": "Subject: Axon Contract For Tasers And Drones\nFrom: Police Dept\n",
+        "MatterAgendaDate": "2026-12-15T00:00:00",
+    }
+    (item,) = legistar.parse_matters("oakland", [m], NOW)
+    assert item.title == "Axon Contract For Tasers And Drones"
+    assert item.event_at.day == 15
+    assert item.updated_at_source.isoformat().startswith("2026-12-09T15:00:00")
+
+
+def test_council_freshness():
+    from datetime import timedelta
+
+    from tftp.dates import Freshness, council_freshness
+
+    week = timedelta(days=7)
+    # introduced weeks ago but on next week's agenda: worth sending
+    assert council_freshness(NOW - 5 * week, NOW + week, None, NOW) == Freshness.STANDARD
+    # changed by the council today
+    assert council_freshness(NOW - 5 * week, None, NOW - timedelta(hours=3), NOW) == (
+        Freshness.STANDARD
+    )
+    # a 2024 contract edited this week stays stale
+    assert council_freshness(NOW - 100 * week, None, NOW, NOW) == Freshness.STALE
+    assert council_freshness(NOW - 5 * week, None, NOW - 3 * week, NOW) == Freshness.STALE
