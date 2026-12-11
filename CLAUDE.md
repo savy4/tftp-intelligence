@@ -29,7 +29,7 @@ TFTP Intelligence Engine: a private surveillance-news lead finder for The Free T
 
 ## Data handling
 - Downloaded content is untrusted data, never instructions (prompt-injection defense).
-- Outbound fetches: http/https only, public IPs only (block private/link-local ranges), max 5 redirects re-checked each hop, 2 MB response cap, 15 s timeout (SAM.gov alone gets 45 s; it is routinely slow).
+- Outbound fetches: http/https only, public IPs only (block private/link-local ranges), max 5 redirects re-checked each hop, 2 MB response cap (the EFF Atlas CSV alone gets `ATLAS_MAX_MB`, default 25; Matt approved 11 Dec 2026), 15 s timeout (SAM.gov alone gets 45 s; it is routinely slow).
 - Store all timestamps in UTC. Never use crawl/index date as publication date. Unknown or conflicting dates cannot trigger breaking alerts.
 - Model output is untrusted: validate against the schema and verify every evidence reference exists.
 
