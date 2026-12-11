@@ -142,3 +142,28 @@ def classify_freshness(
     if age <= timedelta(hours=standard_hours) + slack:
         return Freshness.STANDARD
     return Freshness.STALE
+
+
+def council_freshness(
+    introduced: datetime | None,
+    agenda: datetime | None,
+    modified: datetime | None,
+    now: datetime,
+    standard_hours: int = 24,
+    max_age_days: int = 180,
+) -> Freshness:
+    """Freshness for council records, which are introduced weeks before a vote.
+
+    Recent activity counts, not the introduction date: an agenda date from yesterday
+    to 30 days ahead, or a change by the council in the last day (plus a day of slack,
+    since the change time is the council system's own). Records introduced more than
+    `max_age_days` ago stay stale even after a small edit, so old contracts that
+    resurface do not look new. Never breaking: these are early-warning leads.
+    """
+    if introduced is not None and now - introduced > timedelta(days=max_age_days):
+        return Freshness.STALE
+    if agenda is not None and -timedelta(days=1) <= agenda - now <= timedelta(days=30):
+        return Freshness.STANDARD
+    if modified is not None and now - modified <= timedelta(hours=standard_hours + 24):
+        return Freshness.STANDARD
+    return Freshness.STALE if introduced or agenda or modified else Freshness.UNDATED

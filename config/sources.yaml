@@ -568,3 +568,54 @@ direct_sources:
     timespan_min: 60
     max_records: 75
     max_detail_fetches: 10
+  # Legistar council records (Matt chose this 10 Dec 2026). Live-checked 10 Dec 2026:
+  # these 21 clients answer. Removed: chicago, cleveland, phila, atlanta, stlouis (403,
+  # token required); sfgov, longbeach, detroit, minneapolismn (stale or empty).
+  - id: legistar_councils
+    type: legistar_api
+    enabled: false
+    interval_min: 120
+    provenance: primary
+    priority: 70
+    lookback_days: 3
+    max_per_client: 1000
+    terms:
+      - flock
+      - license plate
+      - lpr
+      - shotspotter
+      - soundthinking
+      - gunshot detection
+      - facial recognition
+      - face recognition
+      - real time crime
+      - real-time crime
+      - fusus
+      - drone
+      - surveillance
+      - axon
+      - clearview
+      - cell-site
+      - palantir
+    clients:
+      - seattle
+      - kingcounty
+      - cook-county
+      - oakland
+      - sanjose
+      - sacramento
+      - fresno
+      - denver
+      - phoenix
+      - cabq
+      - milwaukee
+      - columbus
+      - pittsburgh
+      - baltimore
+      - boston
+      - nashville
+      - louisville
+      - kansascity
+      - stpaul
+      - madison
+      - corpuschristi

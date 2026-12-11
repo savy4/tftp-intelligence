@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tftp.adapters import gdelt, government, q4, rss, webpage, x
+from tftp.adapters import gdelt, government, legistar, q4, rss, webpage, x
 from tftp.adapters.base import Collector
 from tftp.dispatch import Adapter
 
@@ -17,6 +17,7 @@ ADAPTERS: dict[str, Adapter] = {
     "x_account": x.timeline_adapter,
     "x_search": x.search_adapter,
     "gdelt_api": gdelt.gdelt_adapter,
+    "legistar_api": legistar.legistar_adapter,
 }
 
 # The fetch-and-parse step of each adapter, without persistence (`tftp sources test`).
@@ -29,4 +30,5 @@ COLLECTORS: dict[str, Collector] = {
     "usaspending_api": government._collect_usaspending,
     "sam_gov_api": government._collect_sam,
     "gdelt_api": gdelt._collect,
+    "legistar_api": legistar._collect,
 }
