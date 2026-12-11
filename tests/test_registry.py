@@ -21,7 +21,7 @@ LIVE_TESTED = {
 
 # Approved by Matt on 10 Dec 2026 after the ID lookup. Protected accounts (evan_greer,
 # NateWessler) stay off; axon_enterprise waits for its ID lookup.
-X_DISABLED = {"axon_enterprise", "evan_greer", "NateWessler"}
+X_DISABLED = {"evan_greer", "NateWessler"}
 
 
 def test_shipped_registry_only_tested_sources_enabled():
