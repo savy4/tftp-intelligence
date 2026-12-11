@@ -568,10 +568,9 @@ direct_sources:
     timespan_min: 60
     max_records: 75
     max_detail_fetches: 10
-  # Legistar council records (Matt chose this 10 Dec 2026). Client names below are a
-  # starter list of large cities/counties believed to use Legistar; unverified ones are
-  # skipped at run time. Run `tftp sources test legistar_api:legistar_councils` and prune
-  # the clients that fail before enabling.
+  # Legistar council records (Matt chose this 10 Dec 2026). Live-checked 10 Dec 2026:
+  # these 21 clients answer. Removed: chicago, cleveland, phila, atlanta, stlouis (403,
+  # token required); sfgov, longbeach, detroit, minneapolismn (stale or empty).
   - id: legistar_councils
     type: legistar_api
     enabled: false
@@ -579,7 +578,7 @@ direct_sources:
     provenance: primary
     priority: 70
     lookback_days: 3
-    max_per_client: 20
+    max_per_client: 1000
     terms:
       - flock
       - license plate
@@ -601,31 +600,22 @@ direct_sources:
     clients:
       - seattle
       - kingcounty
-      - chicago
       - cook-county
-      - sfgov
       - oakland
       - sanjose
       - sacramento
-      - longbeach
       - fresno
       - denver
       - phoenix
       - cabq
       - milwaukee
       - columbus
-      - cleveland
       - pittsburgh
-      - phila
       - baltimore
       - boston
-      - atlanta
       - nashville
       - louisville
-      - detroit
-      - stlouis
       - kansascity
-      - minneapolismn
       - stpaul
       - madison
       - corpuschristi
