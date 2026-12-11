@@ -16,6 +16,7 @@ LIVE_TESTED = {
     "sam_gov",
     "media_404",
     "eff_updates",
+    "legistar_councils",  # live-tested on 21 clients, approved 11 Dec 2026
 }
 
 
