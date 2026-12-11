@@ -25,6 +25,10 @@ from tftp.config import Settings
 from tftp.dates import Freshness, classify_freshness, council_freshness
 from tftp.screening import Screen, Screener, default_screener
 
+# Sources whose items are leads, never breaking news (a finished records request is
+# a story to dig into, not a story happening now).
+NEVER_BREAKING = frozenset({"muckrock_api"})
+
 log = logging.getLogger(__name__)
 
 DETERMINISTIC_VERSION = "deterministic-v1"
@@ -165,6 +169,8 @@ def process(
                 settings.breaking_window_hours,
                 settings.standard_window_hours,
             )
+            if fresh == Freshness.BREAKING_ELIGIBLE and row.get("source_type") in NEVER_BREAKING:
+                fresh = Freshness.STANDARD
         worth_ai = fresh in (Freshness.BREAKING_ELIGIBLE, Freshness.STANDARD) or row.get(
             "provenance"
         ) in ("primary", "official")
