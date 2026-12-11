@@ -48,7 +48,7 @@ TECH_TERMS: dict[str, tuple[tuple[str, ...], str]] = {
         "cell-site simulator",
     ),
     "bodycam": (("body camera", "body-worn camera", "bodycam"), "body-worn cameras"),
-    "predictive": (("predictive policing",), "predictive policing"),
+    "predictive": (("predictive policing",), "software-directed (predictive) policing"),
 }
 ATLAS_TECH_MATCH = {
     "alpr": "license plate",
@@ -58,7 +58,7 @@ ATLAS_TECH_MATCH = {
     "rtcc": "real-time crime",
     "cell_site": "cell-site",
     "bodycam": "body-worn",
-    "predictive": "predictive",
+    "predictive": "software-directed",
 }
 
 STATES = {

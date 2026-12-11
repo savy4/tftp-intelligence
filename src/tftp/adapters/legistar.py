@@ -2,14 +2,16 @@
 
 Legistar's public Web API (webapi.legistar.com) has no cross-city search, so one source
 lists many clients (cities/counties) and each run asks each client for legislation
-("matters") changed recently whose title mentions a configured term. Only matching
-matters become items, so routine agenda business never reaches the pipeline.
+("matters") changed since a date, then keeps only those whose title mentions a term
+(matched here: the live API rejected tolower() inside $filter, 10 Dec 2026). Only
+matching matters become items, so routine agenda business never reaches the pipeline.
 
 Config (in config/sources.yaml):
   clients         Legistar client names (the part before .legistar.com)
   terms           words matched in matter titles (case-insensitive substring)
   lookback_days   matters modified in the last N days, default 3
-  max_per_client  default 20
+  max_per_client  matters fetched per client, default 1000 (a busy city changed 278
+                  in 3 days)
 
 Some clients require an API token; those answer 401/403 and are skipped with a log
 line (LEGISTAR_TOKENS is not supported yet). One failing client never stops the rest;
@@ -47,29 +49,29 @@ API = "https://webapi.legistar.com/v1"
 _CLIENT_OK = set("abcdefghijklmnopqrstuvwxyz0123456789-")
 
 
-def _odata_str(term: str) -> str:
-    return "'" + term.replace("'", "''") + "'"
-
-
-def matters_url(client: str, terms: list[str], since: datetime, top: int) -> str:
+def matters_url(client: str, since: datetime, top: int) -> str:
     if not client or set(client.lower()) - _CLIENT_OK:
         raise AdapterError(f"invalid Legistar client name: {client!r}")
-    words = " or ".join(f"substringof({_odata_str(t.lower())},tolower(MatterTitle))" for t in terms)
     flt = f"MatterLastModifiedUtc ge datetime'{since.strftime('%Y-%m-%dT%H:%M:%S')}'"
-    if words:
-        flt += f" and ({words})"
     params = {"$filter": flt, "$orderby": "MatterLastModifiedUtc desc", "$top": str(top)}
     return f"{API}/{quote(client.lower())}/matters?{urlencode(params)}"
 
 
-def parse_matters(client: str, data: Any, now: datetime) -> list[NormalizedItem]:
+def matches(title: str, terms: list[str]) -> bool:
+    low = title.lower()
+    return any(t.lower() in low for t in terms)
+
+
+def parse_matters(
+    client: str, data: Any, now: datetime, terms: list[str] | None = None
+) -> list[NormalizedItem]:
     if not isinstance(data, list):
         raise AdapterError(f"Legistar {client}: unexpected response")
     items = []
     for m in data:
         mid = m.get("MatterId")
         title = (m.get("MatterTitle") or m.get("MatterName") or "").strip()
-        if mid is None or not title:
+        if mid is None or not title or (terms and not matches(title, terms)):
             continue
         published, status = resolve_published(
             [m.get("MatterIntroDate") or m.get("MatterAgendaDate")], now
@@ -115,11 +117,11 @@ def _collect(
     if not clients or not terms:
         raise AdapterError("legistar_api source needs config.clients and config.terms")
     since = now - timedelta(days=int(config.get("lookback_days", 3)))
-    top = int(config.get("max_per_client", 20))
+    top = min(1000, int(config.get("max_per_client", 1000)))
     items: list[NormalizedItem] = []
     failed: dict[str, str] = {}
     for client in clients:
-        url = matters_url(client, terms, since, top)
+        url = matters_url(client, since, top)
         try:
             res = base.HTTP.get(url, headers={"Accept": "application/json"})
             if res.status_code in (401, 403):
@@ -128,7 +130,7 @@ def _collect(
             if res.status_code >= 400:
                 failed[client] = f"HTTP {res.status_code}"
                 continue
-            items += parse_matters(client, json.loads(res.content), now)
+            items += parse_matters(client, json.loads(res.content), now, terms)
         except (
             AdapterError,
             UnsafeURLError,
