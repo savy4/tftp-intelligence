@@ -15,6 +15,7 @@ from __future__ import annotations
 import html
 import json
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -30,11 +31,11 @@ TELEGRAM_LIMIT = 4096
 SAFE_LIMIT = 3900  # headroom under Telegram's limit
 
 LABELS = {
-    "breaking": "🔴 BREAKING",
-    "high_priority": "🟠 HIGH PRIORITY",
-    "investigative": "🔵 INVESTIGATE",
-    "standard": "⚪ STANDARD",
-    "review": "⚪ REVIEW",
+    "breaking": ("🔴", "BREAKING"),
+    "high_priority": ("🟠", "HIGH PRIORITY"),
+    "investigative": ("🔵", "INVESTIGATE"),
+    "standard": ("⚪", "STANDARD"),
+    "review": ("⚪", "REVIEW"),
 }
 LANE_ORDER = ["breaking", "high_priority", "investigative", "standard", "review"]
 
@@ -137,8 +138,16 @@ def esc(text: Any) -> str:
     return html.escape(str(text), quote=False)
 
 
+# Evidence references such as "(E1)" or "[E1, E2]" in model text are for validation only.
+_EVIDENCE_REF = re.compile(r"\s*[\(\[]\s*E\d+(?:\s*[,;/]\s*E\d+)*\s*[\)\]]")
+
+
+def _clean(text: str | None) -> str:
+    return _EVIDENCE_REF.sub("", text or "")
+
+
 def _clip(text: str | None, limit: int) -> str:
-    text = " ".join((text or "").split())
+    text = " ".join(_clean(text).split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
@@ -148,10 +157,30 @@ def _link(url: str | None, label: str) -> str:
     return f'<a href="{html.escape(url, quote=True)}">{esc(label)}</a>'
 
 
-def _when(value: datetime | None, tz: ZoneInfo) -> str:
+def _when(value: datetime | None, tz: ZoneInfo, with_date: bool = True) -> str:
     if value is None:
         return "unknown"
-    return value.astimezone(tz).strftime("%-d %b %H:%M %Z")
+    local = value.astimezone(tz)
+    clock = local.strftime("%-I:%M %p %Z")
+    return f"{local.strftime('%a %-d %b')} · {clock}" if with_date else clock
+
+
+def _sentences(text: str | None, limit: int, max_sentences: int = 2) -> str:
+    """First sentences that fit in limit; falls back to a hard clip."""
+    flat = " ".join(_clean(text).split())
+    parts = re.split(r"(?<=[.!?])\s+", flat)
+    out = ""
+    for part in parts[:max_sentences]:
+        candidate = f"{out} {part}".strip()
+        if len(candidate) > limit:
+            break
+        out = candidate
+    return out or _clip(flat, limit)
+
+
+def _join_caveats(items: list[str]) -> str:
+    parts = [_clean(str(i)).strip().rstrip(".;").strip() for i in items]
+    return "; ".join(p for p in parts if p) + "."
 
 
 def _source_label(ev: dict) -> str:
@@ -168,17 +197,21 @@ def render(cand: dict, evidence: list[dict], follow_up: bool, settings: Settings
 def render_alert(
     cand: dict, evidence: list[dict], follow_up: bool, settings: Settings
 ) -> tuple[str, str | None]:
-    """Telegram HTML plus an optional URL for Telegram's link preview."""
+    """Telegram HTML plus an optional URL for Telegram's link preview.
+
+    Layout (scan order): lane and score, headline, when and who, the post itself,
+    the summary, labelled notes, caveats, links, then a small footer.
+    """
     tz = ZoneInfo(settings.alert_timezone)
     out = cand["output"] if isinstance(cand["output"], dict) else json.loads(cand["output"])
     ai = cand["model"] is not None
     primary = evidence[0] if evidence else {}
     is_x = str(primary.get("source_type") or "").startswith("x_")
 
-    label = LABELS.get(cand["lane"], cand["lane"].upper())
+    icon, name = LABELS.get(cand["lane"], ("⚪", cand["lane"].upper()))
+    badge = f"{icon} <b>{esc(name)}</b>"
     if follow_up:
-        label = "🔁 FOLLOW-UP · " + label
-    lines = [f"<b>{esc(label)}</b> · {cand['score_total']}/100"]
+        badge = f"🔁 <b>FOLLOW-UP</b> · {badge}"
 
     if ai:
         headline = out.get("headline") or cand["event_title"]
@@ -186,57 +219,83 @@ def render_alert(
         headline = f"Post by {primary.get('author') or 'an account'} on X"
     else:
         headline = cand["event_title"]
-    lines.append(f"<b>{esc(_clip(headline, 200))}</b>")
 
     status = primary.get("date_status") or "unknown"
-    lines.append(
-        f"Published: {esc(_when(primary.get('published_at'), tz))} ({esc(status)})"
-        f" · Found: {esc(_when(primary.get('discovered_at'), tz))}"
-    )
+    when = esc(_when(primary.get("published_at"), tz))
+    if status != "verified":
+        when += f" <i>(date {esc(status)})</i>"
+    header = [
+        f"{badge} · {cand['score_total']}/100",
+        f"<b>{esc(_clip(headline, 200))}</b>",
+        f"🕒 {when} · {esc(_source_label(primary))}",
+    ]
 
-    sections: list[tuple[str, str]] = []  # (name, html); later ones are dropped first
+    # Each block is a list of (name, html) lines; blocks are separated by a blank line.
+    # Names in drop_order are removed first when the message is too long.
+    post: list[tuple[str, str]] = []
     preview_url: str | None = None
     post_text = primary.get("post_text") or primary.get("excerpt")
     if is_x and settings.x_post_text_in_alerts and post_text:
         # Matt's decision (10 Dec 2026): show the post itself in the private channel.
         # Short posts are quoted in full; long ones (articles) use Telegram's link preview.
+        # Keep this a plain <blockquote>: the X retention purge removes exactly that tag.
         if len(post_text) <= settings.x_post_text_max_chars:
-            sections.append(("post", f"<blockquote>{esc(post_text)}</blockquote>"))
+            post.append(("post", f"<blockquote>{esc(post_text)}</blockquote>"))
         else:
             preview_url = primary.get("url")
+
+    summary: list[tuple[str, str]] = []
+    notes: list[tuple[str, str]] = []
     if ai:
         if out.get("factual_summary"):
-            sections.append(("summary", esc(_clip(out["factual_summary"], 700))))
+            # The quoted post already says most of it, so keep the summary short.
+            limit = 280 if post else 600
+            summary.append(("summary", esc(_sentences(out["factual_summary"], limit))))
         if out.get("what_changed"):
-            sections.append(("new", f"<b>What's new:</b> {esc(_clip(out['what_changed'], 350))}"))
+            notes.append(
+                ("new", f"🆕 <b>What's new:</b> {esc(_sentences(out['what_changed'], 260))}")
+            )
         if out.get("why_it_matters"):
-            sections.append(
-                ("why", f"<b>Why it matters:</b> {esc(_clip(out['why_it_matters'], 350))}")
+            notes.append(
+                ("why", f"❗ <b>Why it matters:</b> {esc(_sentences(out['why_it_matters'], 260))}")
+            )
+        if out.get("reporting_angle"):
+            notes.append(
+                ("angle", f"🎯 <b>Angle:</b> {esc(_sentences(out['reporting_angle'], 260))}")
             )
     elif not is_x and primary.get("excerpt"):
-        sections.append(("summary", esc(_clip(primary["excerpt"], 400))))
+        summary.append(("summary", esc(_clip(primary["excerpt"], 400))))
 
-    sections.append(("source", "Source: " + _link(primary.get("url"), _source_label(primary))))
-    others = [ev for ev in evidence[1:4] if ev.get("url")]
-    if others:
-        links = ", ".join(_link(ev["url"], _source_label(ev)) for ev in others)
-        sections.append(("also", f"Also: {links}"))
-    if ai and out.get("reporting_angle"):
-        sections.append(("angle", f"<b>Angle:</b> {esc(_clip(out['reporting_angle'], 300))}"))
+    caveats: list[tuple[str, str]] = []
     limits = list(out.get("limitations") or [])
     if out.get("claim_type") == "allegation":
         limits.insert(0, "Claims are allegations, not verified facts")
     if not ai:
-        limits.append("Scored by keyword rules, not AI review")
+        limits.insert(0, "Scored by keyword rules, not AI review")
     if limits:
-        sections.append(("limits", "<b>Limits:</b> " + esc(_clip("; ".join(limits[:3]), 300))))
+        caveats.append(("limits", "⚠️ <i>" + esc(_clip(_join_caveats(limits[:1]), 220)) + "</i>"))
 
-    footer = f"Event {esc(cand['public_id'])}" + (" · AI-assessed" if ai else "")
+    links: list[tuple[str, str]] = [
+        ("source", "🔗 " + _link(primary.get("url"), f"Open source: {_source_label(primary)}"))
+    ]
+    others = [ev for ev in evidence[1:4] if ev.get("url")]
+    if others:
+        also = ", ".join(_link(ev["url"], _source_label(ev)) for ev in others)
+        links.append(("also", f"📎 Also: {also}"))
+
+    found = esc(_when(primary.get("discovered_at"), tz, with_date=False))
+    footer = f"<code>{esc(cand['public_id'])}</code> · found {found}"
+    footer += " · AI-assessed" if ai else " · keyword match"
+
+    blocks = [post, summary, notes, caveats, links]
     drop_order = ["also", "angle", "limits", "why", "new"]
     while True:
-        text = "\n".join([*lines, "", *[h for _, h in sections], "", footer])
+        parts = ["\n".join(header)]
+        parts += ["\n".join(h for _, h in b) for b in blocks if b]
+        parts.append(footer)
+        text = "\n\n".join(parts)
         if len(text) <= SAFE_LIMIT or not drop_order:
             break
         victim = drop_order.pop(0)
-        sections = [(n, h) for n, h in sections if n != victim]
+        blocks = [[(n, h) for n, h in b if n != victim] for b in blocks]
     return text[:TELEGRAM_LIMIT], preview_url

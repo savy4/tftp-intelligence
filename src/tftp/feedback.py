@@ -3,7 +3,7 @@
 The service runs as a short job every few minutes, so feedback is collected with
 getUpdates at the start of each run, not in real time:
 
-- Buttons: each alert carries 👍 Good lead / 👎 Not useful / 🔁 Already knew.
+- Buttons: each alert carries 👍 Good lead / 👎 Not useful / 🗞️ Old news (we already had it).
   The latest tap per person wins (no toggling: a tap gets no instant confirmation,
   so repeated taps must not cancel out). Button labels show the running counts.
 - Comments: when the channel has a linked discussion group, Telegram copies each
@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 VERDICTS = {
     "good": "👍 Good lead",
     "not_useful": "👎 Not useful",
-    "already_knew": "🔁 Already knew",
+    "already_knew": "🗞️ Old news",
 }
 OFFSET_KEY = "telegram_update_offset"
 MAX_COMMENT = 2000
@@ -185,6 +185,9 @@ def _message(conn: psycopg.Connection, settings: Settings, msg: dict) -> int:
         "SELECT id FROM alerts WHERE discussion_message_id = %s", (str(thread),)
     ).fetchone()
     if not alert:
+        alert = _alert_from_reply(conn, settings, msg, thread)
+    if not alert:
+        log.info("feedback.comment_unmatched", extra={"thread": str(thread)})
         return 0
     user_id, name = _user(msg.get("from") or {})
     conn.execute(
@@ -197,6 +200,33 @@ def _message(conn: psycopg.Connection, settings: Settings, msg: dict) -> int:
     )
     conn.commit()
     return 1
+
+
+def _alert_from_reply(
+    conn: psycopg.Connection, settings: Settings, msg: dict, thread: Any
+) -> dict | None:
+    """Backup match: a direct reply carries the channel post it answers.
+
+    Used when the automatic forward was missed (e.g. alerts sent before the group was
+    linked). Saves the thread ID so later comments in the same thread match directly.
+    """
+    reply = msg.get("reply_to_message") or {}
+    origin = reply.get("forward_origin") or {}
+    if origin.get("type") != "channel":
+        return None
+    if str((origin.get("chat") or {}).get("id")) not in _channel_ids(settings):
+        return None
+    alert = conn.execute(
+        "SELECT id FROM alerts WHERE telegram_message_id = %s ORDER BY id DESC LIMIT 1",
+        (str(origin.get("message_id")),),
+    ).fetchone()
+    if alert:
+        conn.execute(
+            "UPDATE alerts SET discussion_message_id = %s "
+            "WHERE id = %s AND discussion_message_id IS NULL",
+            (str(thread), alert["id"]),
+        )
+    return alert
 
 
 def _chat_for(settings: Settings, channel: str | None) -> str | None:
@@ -238,7 +268,7 @@ def _backfill_buttons(conn: psycopg.Connection, settings: Settings, call: Caller
         chat = _chat_for(settings, r["channel"])
         if not chat:
             continue
-        ok, _ = call(
+        ok, result = call(
             settings,
             "editMessageReplyMarkup",
             {
@@ -247,7 +277,9 @@ def _backfill_buttons(conn: psycopg.Connection, settings: Settings, call: Caller
                 "reply_markup": keyboard(r["id"], _counts(conn, r["id"])),
             },
         )
-        # Mark either way: a refused edit (message deleted, too old) is not retried forever.
+        if not ok and result.get("network_error"):
+            continue  # connection problem: try again next run
+        # A refused edit (message deleted, too old) is marked so it is not retried forever.
         conn.execute("UPDATE alerts SET feedback_markup_at = now() WHERE id = %s", (r["id"],))
         added += int(ok)
     conn.commit()

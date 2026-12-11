@@ -90,7 +90,7 @@ class Settings(BaseSettings):
     # Alerts
     alert_lanes: str = "breaking,high_priority,investigative"
     alert_max_age_hours: int = Field(default=12, ge=1)
-    alert_timezone: str = "America/New_York"
+    alert_timezone: str = "America/Chicago"
     delivery_max_attempts: int = Field(default=3, ge=1, le=10)
     # Daily admin health report, sent on the first run at or after this UTC hour.
     health_report_hour_utc: int = Field(default=13, ge=0, le=23)
