@@ -1,6 +1,6 @@
 """MuckRock public records requests about surveillance tools.
 
-Searches MuckRock's public API (no key needed for public requests) for requests updated
+Searches MuckRock's API for requests updated
 recently whose text matches a term, keeping those in useful statuses (by default
 completed or partly completed, i.e. records came back). One request per term, paced to
 stay under MuckRock's limit of 1 request per second.
@@ -11,9 +11,10 @@ Config (in config/sources.yaml):
   lookback_days  requests updated in the last N days, default 7
   pause_sec      pause between requests, default 1.1
 
-Endpoint and fields follow MuckRock's v2 API as used by its official Python client;
-they could not be fetched from the build environment, so run
-`tftp sources test muckrock_api:<id>` before enabling.
+Live check (10 Dec 2026): /api_v2/requests/ answers 401 without credentials, so a
+MuckRock account token is required (MUCKROCK_API_TOKEN, sent as "Token <key>").
+Field names follow MuckRock's official Python client and are unverified until a test
+with a token: run `tftp sources test muckrock_api:<id>` before enabling.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ from tftp.dates import resolve_published
 from tftp.dispatch import AdapterResult
 from tftp.items import NormalizedItem
 
-API = "https://www.muckrock.com/api/v2/requests/"
+API = "https://www.muckrock.com/api_v2/requests/"
 
 
 def requests_url(term: str, since: datetime) -> str:
@@ -86,11 +87,17 @@ def _collect(
     statuses = set(config.get("statuses") or ["done", "partial"])
     since = now - timedelta(days=int(config.get("lookback_days", 7)))
     pause = float(config.get("pause_sec", 1.1))
+    if not settings.muckrock_api_token:
+        raise AdapterError("MuckRock needs MUCKROCK_API_TOKEN (its API requires a login)")
+    headers = {
+        "Accept": "application/json",
+        "Authorization": f"Token {settings.muckrock_api_token.get_secret_value()}",
+    }
     items: dict[str, NormalizedItem] = {}
     for i, term in enumerate(terms):
         if i and pause:
             time.sleep(pause)
-        res = base.HTTP.get(requests_url(term, since), headers={"Accept": "application/json"})
+        res = base.HTTP.get(requests_url(term, since), headers=headers)
         check_status(res, API)
         for item in parse_requests(json.loads(res.content), statuses, now):
             items.setdefault(item.external_id, item)
