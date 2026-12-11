@@ -100,11 +100,11 @@ def test_queue_once_and_render_deterministic(conn, settings):
     a = conn.execute("SELECT * FROM alerts").fetchone()
     assert a["status"] == "pending" and a["lane"] == "high_priority" and a["score"] == 78
     text = a["rendered_text"]
-    assert "🟠 HIGH PRIORITY" in text and "78/100" in text
+    assert "🟠 <b>HIGH PRIORITY</b> · 78/100" in text
     assert "&lt;b&gt;Flock&lt;/b&gt; &amp; ALPR" in text  # escaped
-    assert '<a href="https://example.gov/news/flock">Example City</a>' in text
+    assert '<a href="https://example.gov/news/flock">Open source: Example City</a>' in text
     assert "keyword rules" in text
-    assert "(verified)" in text and "EST" in text  # America/New_York by default
+    assert "(date " not in text and "EST" in text  # verified; America/New_York default
 
 
 def test_lanes_and_age_filter(conn, monkeypatch):
@@ -193,10 +193,10 @@ def test_ai_alert_uses_model_wording_escaped(conn, settings):
     make_event(conn, lane="breaking", score=90, model="analysis-model", output=AI_OUTPUT)
     alerts.queue_alerts(conn, settings, NOW)
     text = conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
-    assert text.startswith("<b>🔴 BREAKING</b> · 90/100")
+    assert text.startswith("🔴 <b>BREAKING</b> · 90/100")
     assert "&lt;despite&gt;" in text and "<despite>" not in text
     assert "$480,000 contract &amp; a 5-year term" in text
-    assert "<b>What's new:</b> Contract approved tonight." in text
+    assert "🆕 <b>What's new:</b> Contract approved tonight." in text
     assert "<b>Angle:</b>" in text and "AI-assessed" in text
 
 
@@ -216,7 +216,7 @@ def test_follow_up_after_material_change(conn, settings):
     assert summary.follow_ups == 1
     a = conn.execute("SELECT * FROM alerts WHERE event_version = 2").fetchone()
     assert a["classification"] == "follow_up:high_priority"
-    assert "🔁 FOLLOW-UP" in a["rendered_text"]
+    assert "🔁 <b>FOLLOW-UP</b>" in a["rendered_text"]
 
 
 def test_long_fields_fit_telegram_limit(conn, settings):
@@ -226,7 +226,7 @@ def test_long_fields_fit_telegram_limit(conn, settings):
     alerts.queue_alerts(conn, settings, NOW)
     text = conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
     assert len(text) <= alerts.SAFE_LIMIT
-    assert "Event E" in text
+    assert "<code>E" in text
 
 
 # --------------------------------------------------------------------------- outbox
