@@ -619,3 +619,20 @@ direct_sources:
       - stpaul
       - madison
       - corpuschristi
+  # MuckRock public records requests (Matt's idea, 10 Dec 2026). Unverified: run
+  # `tftp sources test muckrock_api:muckrock_records` before enabling.
+  - id: muckrock_records
+    type: muckrock_api
+    enabled: false
+    interval_min: 1440
+    provenance: primary
+    priority: 60
+    lookback_days: 7
+    statuses: [done, partial]
+    terms:
+      - Flock
+      - license plate reader
+      - ShotSpotter
+      - facial recognition
+      - Fusus
+      - real-time crime center

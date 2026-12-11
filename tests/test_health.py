@@ -82,5 +82,5 @@ def test_run_command_end_to_end(db_url, monkeypatch):
     result = CliRunner().invoke(cli.app, ["run"])
     assert result.exit_code == 0, result.output
     assert "Applied migrations" in result.output
-    assert "Registry: 66 new" in result.output
+    assert "Registry: 67 new" in result.output
     assert "mode=disabled" in result.output
