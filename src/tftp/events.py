@@ -76,6 +76,11 @@ class EventMatch:
     material_change: bool
 
 
+# Sources whose items are separate stories even when titles match: the same MuckRock
+# request is often filed with many agencies, and each answer is its own lead.
+OWN_EVENT_TYPES = frozenset({"muckrock_api"})
+
+
 def dedupe_keys(item: dict[str, Any]) -> list[str]:
     keys = []
     if item.get("url_hash"):
@@ -133,7 +138,7 @@ def match_or_create(
             "SELECT * FROM events WHERE dedupe_keys && %s ORDER BY last_seen_at DESC LIMIT 1",
             (keys,),
         ).fetchone()
-    if event is None and entities:
+    if event is None and entities and item.get("source_type") not in OWN_EVENT_TYPES:
         tokens = _tokens(title)
         candidates = conn.execute(
             "SELECT * FROM events WHERE entities && %s AND last_seen_at >= %s "

@@ -74,6 +74,24 @@ def requests_url(term: str, since: datetime) -> str:
     return f"{API}?{urlencode(params)}"
 
 
+_STATUS_TEXT = {
+    "done": "completed, records released",
+    "partial": "partly completed, some records released",
+}
+
+
+def _summary(r: dict[str, Any], when: datetime | None) -> str:
+    """What Claude sees: the request's outcome first, then what was asked for."""
+    status = r.get("status")
+    text = _STATUS_TEXT.get(status, f"status '{status}'" if status else "status unknown")
+    if when is not None:
+        text += f" (latest update {when:%d %b %Y})"
+    asked = (r.get("requested_docs") or "").strip()
+    return (
+        f"Request status: {text}. Requested: {asked}"[:700] if asked else f"Request status: {text}."
+    )
+
+
 def parse_requests(data: Any, statuses: set[str], now: datetime) -> list[NormalizedItem]:
     if not isinstance(data, dict):
         raise AdapterError("MuckRock: unexpected response")
@@ -96,7 +114,7 @@ def parse_requests(data: Any, statuses: set[str], now: datetime) -> list[Normali
                 title=f"Records request: {title}"[:300],
                 url=url,
                 publisher="MuckRock",
-                summary=(r.get("requested_docs") or "")[:500] or None,
+                summary=_summary(r, published),
                 published_at=published,
                 date_status=status,
                 raw={"status": r.get("status"), "agency": r.get("agency"), "slug": r.get("slug")},
