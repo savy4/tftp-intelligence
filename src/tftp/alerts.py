@@ -165,6 +165,19 @@ def _when(value: datetime | None, tz: ZoneInfo, with_date: bool = True) -> str:
     return f"{local.strftime('%a %-d %b')} · {clock}" if with_date else clock
 
 
+def _sentences(text: str | None, limit: int, max_sentences: int = 2) -> str:
+    """First sentences that fit in limit; falls back to a hard clip."""
+    flat = " ".join(_clean(text).split())
+    parts = re.split(r"(?<=[.!?])\s+", flat)
+    out = ""
+    for part in parts[:max_sentences]:
+        candidate = f"{out} {part}".strip()
+        if len(candidate) > limit:
+            break
+        out = candidate
+    return out or _clip(flat, limit)
+
+
 def _join_caveats(items: list[str]) -> str:
     parts = [_clean(str(i)).strip().rstrip(".;").strip() for i in items]
     return "; ".join(p for p in parts if p) + "."
@@ -235,15 +248,21 @@ def render_alert(
     notes: list[tuple[str, str]] = []
     if ai:
         if out.get("factual_summary"):
-            summary.append(("summary", esc(_clip(out["factual_summary"], 700))))
+            # The quoted post already says most of it, so keep the summary short.
+            limit = 280 if post else 600
+            summary.append(("summary", esc(_sentences(out["factual_summary"], limit))))
         if out.get("what_changed"):
-            notes.append(("new", f"🆕 <b>What's new:</b> {esc(_clip(out['what_changed'], 350))}"))
+            notes.append(
+                ("new", f"🆕 <b>What's new:</b> {esc(_sentences(out['what_changed'], 260))}")
+            )
         if out.get("why_it_matters"):
             notes.append(
-                ("why", f"❗ <b>Why it matters:</b> {esc(_clip(out['why_it_matters'], 350))}")
+                ("why", f"❗ <b>Why it matters:</b> {esc(_sentences(out['why_it_matters'], 260))}")
             )
         if out.get("reporting_angle"):
-            notes.append(("angle", f"🎯 <b>Angle:</b> {esc(_clip(out['reporting_angle'], 300))}"))
+            notes.append(
+                ("angle", f"🎯 <b>Angle:</b> {esc(_sentences(out['reporting_angle'], 260))}")
+            )
     elif not is_x and primary.get("excerpt"):
         summary.append(("summary", esc(_clip(primary["excerpt"], 400))))
 
@@ -252,9 +271,9 @@ def render_alert(
     if out.get("claim_type") == "allegation":
         limits.insert(0, "Claims are allegations, not verified facts")
     if not ai:
-        limits.append("Scored by keyword rules, not AI review")
+        limits.insert(0, "Scored by keyword rules, not AI review")
     if limits:
-        caveats.append(("limits", "⚠️ <i>" + esc(_clip(_join_caveats(limits[:3]), 300)) + "</i>"))
+        caveats.append(("limits", "⚠️ <i>" + esc(_clip(_join_caveats(limits[:1]), 220)) + "</i>"))
 
     links: list[tuple[str, str]] = [
         ("source", "🔗 " + _link(primary.get("url"), f"Open source: {_source_label(primary)}"))

@@ -451,7 +451,7 @@ def test_pipeline_to_preview_end_to_end(conn, monkeypatch):
     assert outbox.deliver(conn, s, NOW, sender).previewed == 1 and sender.calls == []
 
 
-def test_evidence_refs_hidden_and_caveats_joined(conn, settings):
+def test_evidence_refs_hidden_and_only_top_caveat(conn, settings):
     out = dict(AI_OUTPUT)
     out["factual_summary"] = "Council approved the deal (E1). Vendor confirmed [E1, E2]."
     out["limitations"] = ["One source only.", "Date inferred;"]
@@ -460,4 +460,4 @@ def test_evidence_refs_hidden_and_caveats_joined(conn, settings):
     text = conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
     assert "Council approved the deal. Vendor confirmed." in text
     assert "(E1)" not in text and "[E1" not in text
-    assert "One source only; Date inferred." in text and ".;" not in text
+    assert "⚠️ <i>One source only.</i>" in text and "Date inferred" not in text  # top caveat only
