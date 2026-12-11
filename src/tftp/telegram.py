@@ -88,7 +88,10 @@ def send_message(
 
 
 def call(settings: Settings, method: str, body: dict) -> tuple[bool, dict]:
-    """Any other Bot API method. Returns (ok, result-or-{}); never raises or leaks the token."""
+    """Any other Bot API method. Returns (ok, result-or-{}); never raises or leaks the token.
+
+    On a network failure the result is {"network_error": True} so callers can retry.
+    """
     if not settings.telegram_bot_token:
         return False, {}
     token = settings.telegram_bot_token.get_secret_value()
@@ -97,7 +100,7 @@ def call(settings: Settings, method: str, body: dict) -> tuple[bool, dict]:
         data = json.loads(res.content)
     except Exception as exc:  # network, oversize, bad JSON
         log.warning("telegram.call_failed", extra={"method": method, "error": type(exc).__name__})
-        return False, {}
+        return False, {"network_error": True}
     if res.status_code == 200 and data.get("ok"):
         result = data.get("result")
         return True, result if isinstance(result, dict) else {"items": result}

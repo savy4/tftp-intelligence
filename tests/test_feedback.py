@@ -162,3 +162,23 @@ def test_disabled_does_nothing(conn, settings):
     tg = FakeTelegram()
     feedback.collect(conn, settings, tg)
     assert tg.calls == []
+
+
+def test_backfill_retries_after_network_error(conn, monkeypatch):
+    plain = settings_with(monkeypatch, **LIVE)
+    _sent_alert(conn, plain)
+    s = _settings(monkeypatch)
+
+    class Flaky(FakeTelegram):
+        def __call__(self, settings, method, body):
+            if method == "editMessageReplyMarkup":
+                self.calls.append((method, body))
+                return False, {"network_error": True}
+            return super().__call__(settings, method, body)
+
+    assert feedback.collect(conn, s, Flaky()).buttons_added == 0
+    assert (
+        conn.execute("SELECT feedback_markup_at FROM alerts").fetchone()["feedback_markup_at"]
+        is None
+    )
+    assert feedback.collect(conn, s, FakeTelegram()).buttons_added == 1

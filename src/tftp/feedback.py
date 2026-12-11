@@ -238,7 +238,7 @@ def _backfill_buttons(conn: psycopg.Connection, settings: Settings, call: Caller
         chat = _chat_for(settings, r["channel"])
         if not chat:
             continue
-        ok, _ = call(
+        ok, result = call(
             settings,
             "editMessageReplyMarkup",
             {
@@ -247,7 +247,9 @@ def _backfill_buttons(conn: psycopg.Connection, settings: Settings, call: Caller
                 "reply_markup": keyboard(r["id"], _counts(conn, r["id"])),
             },
         )
-        # Mark either way: a refused edit (message deleted, too old) is not retried forever.
+        if not ok and result.get("network_error"):
+            continue  # connection problem: try again next run
+        # A refused edit (message deleted, too old) is marked so it is not retried forever.
         conn.execute("UPDATE alerts SET feedback_markup_at = now() WHERE id = %s", (r["id"],))
         added += int(ok)
     conn.commit()

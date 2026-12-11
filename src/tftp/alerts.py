@@ -15,6 +15,7 @@ from __future__ import annotations
 import html
 import json
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -137,8 +138,16 @@ def esc(text: Any) -> str:
     return html.escape(str(text), quote=False)
 
 
+# Evidence references such as "(E1)" or "[E1, E2]" in model text are for validation only.
+_EVIDENCE_REF = re.compile(r"\s*[\(\[]\s*E\d+(?:\s*[,;/]\s*E\d+)*\s*[\)\]]")
+
+
+def _clean(text: str | None) -> str:
+    return _EVIDENCE_REF.sub("", text or "")
+
+
 def _clip(text: str | None, limit: int) -> str:
-    text = " ".join((text or "").split())
+    text = " ".join(_clean(text).split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
@@ -154,6 +163,11 @@ def _when(value: datetime | None, tz: ZoneInfo, with_date: bool = True) -> str:
     local = value.astimezone(tz)
     clock = local.strftime("%-I:%M %p %Z")
     return f"{local.strftime('%a %-d %b')} · {clock}" if with_date else clock
+
+
+def _join_caveats(items: list[str]) -> str:
+    parts = [_clean(str(i)).strip().rstrip(".;").strip() for i in items]
+    return "; ".join(p for p in parts if p) + "."
 
 
 def _source_label(ev: dict) -> str:
@@ -240,7 +254,7 @@ def render_alert(
     if not ai:
         limits.append("Scored by keyword rules, not AI review")
     if limits:
-        caveats.append(("limits", "⚠️ <i>" + esc(_clip("; ".join(limits[:3]), 300)) + "</i>"))
+        caveats.append(("limits", "⚠️ <i>" + esc(_clip(_join_caveats(limits[:3]), 300)) + "</i>"))
 
     links: list[tuple[str, str]] = [
         ("source", "🔗 " + _link(primary.get("url"), f"Open source: {_source_label(primary)}"))
