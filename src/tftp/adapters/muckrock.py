@@ -11,10 +11,12 @@ Config (in config/sources.yaml):
   lookback_days  requests updated in the last N days, default 7
   pause_sec      pause between requests, default 1.1
 
-Live check (10 Dec 2026): /api_v2/requests/ answers 401 without credentials, so a
-MuckRock account token is required (MUCKROCK_API_TOKEN, sent as "Token <key>").
-Field names follow MuckRock's official Python client and are unverified until a test
-with a token: run `tftp sources test muckrock_api:<id>` before enabling.
+Live check (10 Dec 2026): /api_v2/requests/ answers 401 without credentials. API v2
+has no static key (the old profile-page token was API v1): as MuckRock's own
+python-squarelet client does, each fetch posts MUCKROCK_USERNAME/MUCKROCK_PASSWORD to
+accounts.muckrock.com/api/token/ and sends the short-lived access token as
+"Bearer <access>". Field names follow MuckRock's Python client and are unverified until
+a live test: run `tftp sources test muckrock_api:<id>` before enabling.
 """
 
 from __future__ import annotations
@@ -35,6 +37,32 @@ from tftp.dispatch import AdapterResult
 from tftp.items import NormalizedItem
 
 API = "https://www.muckrock.com/api_v2/requests/"
+TOKEN_URL = "https://accounts.muckrock.com/api/token/"  # noqa: S105 (a URL)
+
+
+def access_token(settings: Settings) -> str:
+    """Log in to MuckRock Accounts and return a short-lived access token."""
+    if not (settings.muckrock_username and settings.muckrock_password):
+        raise AdapterError("MuckRock needs MUCKROCK_USERNAME and MUCKROCK_PASSWORD")
+    res = base.HTTP.request(
+        "POST",
+        TOKEN_URL,
+        headers={"Accept": "application/json"},
+        json={
+            "username": settings.muckrock_username,
+            "password": settings.muckrock_password.get_secret_value(),
+        },
+    )
+    if res.status_code in (400, 401, 403):
+        raise AdapterError(f"MuckRock login refused (HTTP {res.status_code}); check the login")
+    check_status(res, TOKEN_URL)
+    try:
+        token = json.loads(res.content).get("access")
+    except (ValueError, AttributeError) as e:
+        raise AdapterError("MuckRock login: unexpected response") from e
+    if not isinstance(token, str) or not token:
+        raise AdapterError("MuckRock login: no access token in response")
+    return token
 
 
 def requests_url(term: str, since: datetime) -> str:
@@ -87,12 +115,7 @@ def _collect(
     statuses = set(config.get("statuses") or ["done", "partial"])
     since = now - timedelta(days=int(config.get("lookback_days", 7)))
     pause = float(config.get("pause_sec", 1.1))
-    if not settings.muckrock_api_token:
-        raise AdapterError("MuckRock needs MUCKROCK_API_TOKEN (its API requires a login)")
-    headers = {
-        "Accept": "application/json",
-        "Authorization": f"Token {settings.muckrock_api_token.get_secret_value()}",
-    }
+    headers = {"Accept": "application/json", "Authorization": f"Bearer {access_token(settings)}"}
     items: dict[str, NormalizedItem] = {}
     for i, term in enumerate(terms):
         if i and pause:

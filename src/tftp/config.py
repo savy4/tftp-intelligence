@@ -93,8 +93,10 @@ class Settings(BaseSettings):
     # the 2 MB fetch cap, so it has its own cap; off until Matt approves that exception.
     # Boost records and contracts that tracked X accounts discussed in the past week.
     cross_feed_boost: bool = True
-    # MuckRock API login token (its API answers 401 without one).
-    muckrock_api_token: SecretStr | None = None
+    # MuckRock account login. API v2 has no static key: each fetch trades these for a
+    # short-lived access token at accounts.muckrock.com (the API answers 401 without one).
+    muckrock_username: str | None = None
+    muckrock_password: SecretStr | None = None
     atlas_enabled: bool = False
     atlas_csv_url: str = "https://atlasofsurveillance.org/download.csv"
     atlas_max_mb: int = Field(default=25, ge=1, le=100)
