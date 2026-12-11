@@ -140,7 +140,11 @@ def process(
             break
         summary.processed += 1
         scr = screener.screen(row.get("title"), row.get("excerpt"))
-        if not scr.passes:
+        is_x = str(row["source_type"]).startswith("x_")
+        ai_judges_x = (
+            is_x and ai_available and settings.x_content_to_ai_enabled and settings.ai_screen_all_x
+        )
+        if not scr.passes and not ai_judges_x:
             _set_status(conn, row["id"], "screened_out", "no topic or entity match")
             summary.screened_out += 1
             conn.commit()
@@ -152,11 +156,16 @@ def process(
             settings.breaking_window_hours,
             settings.standard_window_hours,
         )
-        is_x = str(row["source_type"]).startswith("x_")
         worth_ai = fresh in (Freshness.BREAKING_ELIGIBLE, Freshness.STANDARD) or row.get(
             "provenance"
         ) in ("primary", "official")
         use_ai = ai_available and worth_ai and (not is_x or settings.x_content_to_ai_enabled)
+        if not scr.passes and not use_ai:
+            # Only Claude may pass an item the keyword filter rejected.
+            _set_status(conn, row["id"], "screened_out", "no topic or entity match")
+            summary.screened_out += 1
+            conn.commit()
+            continue
 
         output: dict[str, Any]
         model = None

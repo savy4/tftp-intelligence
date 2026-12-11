@@ -244,3 +244,27 @@ def test_screener_entities_and_weak_topics():
     assert weak.topics == ["contracts"] and not weak.passes
     assert scr.screen("License plate readers installed downtown").passes
     assert not scr.screen("A flock of birds").passes
+
+
+def test_claude_screens_x_posts_the_keywords_miss(conn, monkeypatch):
+    mock = _ai_mock(monkeypatch)
+    s = settings_with(monkeypatch, **AI_ENV, x_content_to_ai_enabled="true")
+    src = _source(conn, key="x:jsrailton", source_type="x_account", provenance="commentary")
+    _item(conn, src, "1", "Opposition leader's phone infected without a click", hours_ago=0.2)
+    out = pipeline.process(conn, s, now=NOW)
+    assert mock.requests[0]["model"] == "screen-model"
+    assert out.screened_out == 0
+
+
+def test_keyword_miss_still_dropped_when_claude_cannot_judge(conn, monkeypatch):
+    mock = _ai_mock(monkeypatch)
+    s = settings_with(monkeypatch, **AI_ENV, x_content_to_ai_enabled="true")
+    src = _source(conn, key="x:jsrailton", source_type="x_account", provenance="commentary")
+    # Too old to be worth an AI call: must not become a deterministic alert.
+    _item(conn, src, "1", "Opposition leader's phone infected without a click", hours_ago=24 * 30)
+    out = pipeline.process(conn, s, now=NOW)
+    assert mock.requests == [] and out.screened_out == 1
+
+
+def test_spyware_terms_pass_keyword_filter():
+    assert default_screener().screen("Paragon spyware found on phone", None).passes
