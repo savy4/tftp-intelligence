@@ -483,3 +483,10 @@ def test_prompt_alerts_not_flagged(conn, settings):
     assert (
         "Late" not in conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
     )
+
+
+def test_cross_feed_line(conn, settings):
+    make_event(conn, model="m", output={**AI_OUTPUT, "cross_feed_x": ["@EFF", "@404mediaco"]})
+    alerts.queue_alerts(conn, settings, NOW)
+    text = conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
+    assert "📣 On X this week: @EFF, @404mediaco" in text

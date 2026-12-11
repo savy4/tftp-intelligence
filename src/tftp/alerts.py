@@ -306,6 +306,9 @@ def render_alert(
     elif not is_x and primary.get("excerpt"):
         summary.append(("summary", esc(_clip(primary["excerpt"], 400))))
 
+    chatter = [str(h) for h in out.get("cross_feed_x") or []][:3]
+    if chatter:
+        notes.append(("xchatter", "📣 On X this week: " + esc(", ".join(chatter))))
     if cand.get("atlas_note"):
         notes.append(("atlas", esc(cand["atlas_note"])))
 
@@ -331,7 +334,7 @@ def render_alert(
     footer += " · AI-assessed" if ai else " · keyword match"
 
     blocks = [post, summary, notes, caveats, links]
-    drop_order = ["also", "atlas", "angle", "limits", "why", "new"]
+    drop_order = ["also", "xchatter", "atlas", "angle", "limits", "why", "new"]
     while True:
         parts = ["\n".join(header)]
         parts += ["\n".join(h for _, h in b) for b in blocks if b]

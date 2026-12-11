@@ -231,6 +231,13 @@ def process(
         if model is None:
             summary.assessed_deterministic += 1
 
+        if settings.cross_feed_boost and not str(row.get("source_type")).startswith("x_"):
+            chatter = scoring.x_chatter(conn, entities, now)
+            if chatter:
+                # Matt's idea (10 Dec 2026): a contract or record gets more weight when
+                # tracked X accounts are already talking about the same company.
+                raw_scores = scoring.cross_feed_boost(raw_scores)
+                output["cross_feed_x"] = chatter
         scores = scoring.clamp_scores(raw_scores, fresh)
         chosen = scoring.lane(scores, fresh, investigative=investigative)
         match = events.match_or_create(
