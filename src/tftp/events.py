@@ -3,7 +3,8 @@
 Matching, in order:
 1. Shared dedupe keys: canonical URL hash, official document IDs (Federal Register
    document number, SEC accession, SAM notice, USAspending award), solicitation or
-   contract numbers found in the text.
+   contract numbers found in the text, and the X thread (same author, same
+   conversation), so a multi-post thread becomes one event and one alert.
 2. Same entity and a similar title (token overlap) within 72 hours.
 
 A status change along a development path (e.g. proposed -> awarded) bumps the
@@ -82,6 +83,10 @@ def dedupe_keys(item: dict[str, Any]) -> list[str]:
     if item.get("source_type") in _OFFICIAL_TYPES:
         keys.append(f"doc:{item['source_type']}:{item['external_id']}")
     raw = item.get("raw") or {}
+    if str(item.get("source_type") or "").startswith("x_"):
+        conv, author = raw.get("conversation_id"), raw.get("author_id")
+        if conv and author:
+            keys.append(f"xthread:{author}:{conv}")
     for field in ("solicitation", "award_id"):
         if raw.get(field):
             keys.append(f"no:{str(raw[field]).upper()}")

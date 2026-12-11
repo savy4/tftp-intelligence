@@ -461,3 +461,25 @@ def test_evidence_refs_hidden_and_only_top_caveat(conn, settings):
     assert "Council approved the deal. Vendor confirmed." in text
     assert "(E1)" not in text and "[E1" not in text
     assert "⚠️ <i>One source only.</i>" in text and "Date inferred" not in text  # top caveat only
+
+
+def test_late_alerts_are_flagged(conn, settings):
+    make_event(conn)
+    alerts.queue_alerts(conn, settings, NOW + timedelta(hours=2, minutes=30))
+    text = conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
+    assert "⏳ <b>Late:</b> found 3 h ago" in text
+
+
+def test_very_old_posts_flagged_by_post_age(conn, settings):
+    make_event(conn)
+    alerts.queue_alerts(conn, settings, NOW + timedelta(hours=9))
+    text = conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
+    assert "⏳ <b>Late:</b> posted 10 h ago" in text
+
+
+def test_prompt_alerts_not_flagged(conn, settings):
+    make_event(conn)
+    alerts.queue_alerts(conn, settings, NOW)
+    assert (
+        "Late" not in conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
+    )
