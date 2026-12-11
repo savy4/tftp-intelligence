@@ -180,7 +180,9 @@ def deliver(
         if settings.telegram_feedback_enabled:
             from tftp.feedback import keyboard
 
-            extra["reply_markup"] = keyboard(alert["id"])
+            extra["reply_markup"] = keyboard(
+                alert["id"], bot_username=settings.telegram_bot_username
+            )
         result = sender(settings, chat_id, alert["rendered_text"], **extra)
         _record(conn, settings, alert, attempt, result, now, summary)
         if result.status == "retry" and result.retry_after is not None:

@@ -14,6 +14,7 @@ EXPECTED_TABLES = {
     "assessments",
     "alerts",
     "alert_feedback",
+    "feedback_sessions",
     "deliveries",
     "provider_usage",
     "app_settings",

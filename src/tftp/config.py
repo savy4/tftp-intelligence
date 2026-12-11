@@ -86,6 +86,8 @@ class Settings(BaseSettings):
     # discussion group (the bot must be an admin there to read messages).
     telegram_feedback_enabled: bool = False
     telegram_discussion_group_id: str | None = None
+    # Bot username (no @) for the "Suggest a fix" button; button hidden when unset.
+    telegram_bot_username: str | None = None
 
     # Alerts
     alert_lanes: str = "breaking,high_priority,investigative"

@@ -67,6 +67,10 @@ search switches stay `false`.
 3. Find the group's chat ID (forward a group message to the bot and read `getUpdates`, or
    use the channel's linked chat ID). It starts with `-100`.
 4. On Railway set `TELEGRAM_FEEDBACK_ENABLED=true` and `TELEGRAM_DISCUSSION_GROUP_ID`.
+5. Optional: set `TELEGRAM_BOT_USERNAME` (no @) to add a "✏️ Suggest a fix" button. It
+   opens the bot's private chat; what the person types next is saved as a suggestion on
+   that alert. Only members of the delivery channel are accepted, and the bot's replies
+   come on the next run (up to about 5 minutes).
 
 Each run reads new taps and comments with `getUpdates`, so a tap registers within about
 5 minutes and the button labels then show counts. The latest tap per person wins.
