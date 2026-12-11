@@ -286,3 +286,33 @@ def test_x_thread_posts_become_one_event(conn):
     assert a.event_id == b.event_id and not b.created and not b.material_change
     assert c.event_id != a.event_id  # other people's replies are not merged into the thread
     assert "xthread:111:900" in events.dedupe_keys(post("903"))
+
+
+def test_cross_feed_boost_when_x_accounts_discussed_the_company(conn, monkeypatch):
+    install(monkeypatch)
+    s = settings_with(monkeypatch)
+    x_src = _source(conn, key="x_account:EFF", source_type="x_account", provenance="unknown")
+    post = NormalizedItem(
+        external_id="555",
+        title="Flock Safety cameras are spreading again",
+        url="https://x.com/i/web/status/555",
+        author="@EFF",
+        published_at=NOW - timedelta(hours=2),
+        date_status=DateStatus.VERIFIED,
+    )
+    persist_items(conn, x_src, [post], NOW)
+    conn.commit()
+    pipeline.process(conn, s, now=NOW)
+    _item(conn, _source(conn), "c1", "Council approves Flock Safety ALPR contract")
+    pipeline.process(conn, s, now=NOW)
+    row = _assessment_rows(conn)[-1]
+    assert row["output"]["cross_feed_x"] == ["@EFF"]
+    assert row["score_opportunity"] == 5
+
+
+def test_no_boost_without_x_chatter(conn, monkeypatch):
+    install(monkeypatch)
+    s = settings_with(monkeypatch)
+    _item(conn, _source(conn), "c1", "Council approves Flock Safety ALPR contract")
+    pipeline.process(conn, s, now=NOW)
+    assert "cross_feed_x" not in _assessment_rows(conn)[-1]["output"]

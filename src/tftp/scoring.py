@@ -9,6 +9,7 @@ priority, not probability of truth.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from tftp.dates import Freshness
 
@@ -53,6 +54,36 @@ class Scores:
             + self.impact
             + self.opportunity
         )
+
+
+CROSS_FEED_WINDOW_DAYS = 7
+
+
+def x_chatter(conn: Any, entities: list[str], now: Any, limit: int = 5) -> list[str]:
+    """X accounts that posted about any of these entities in the last week."""
+    if not entities:
+        return []
+    rows = conn.execute(
+        """
+        SELECT si.author, max(si.discovered_at) AS last
+        FROM events e
+        JOIN event_items ei ON ei.event_id = e.id
+        JOIN source_items si ON si.id = ei.item_id
+        WHERE e.entities && %s AND si.source_type LIKE 'x\\_%%'
+          AND si.discovered_at > %s - make_interval(days => %s) AND si.author IS NOT NULL
+        GROUP BY si.author ORDER BY last DESC LIMIT %s
+        """,
+        (entities, now, CROSS_FEED_WINDOW_DAYS, limit),
+    ).fetchall()
+    return [r["author"] for r in rows]
+
+
+def cross_feed_boost(raw: dict[str, int]) -> dict[str, int]:
+    """Full reporting-opportunity points and +2 impact (still clamped to the maximums)."""
+    out = dict(raw)
+    out["opportunity"] = MAX["opportunity"]
+    out["impact"] = int(out.get("impact", 0) or 0) + 2
+    return out
 
 
 def clamp_scores(raw: dict[str, int], freshness: Freshness) -> Scores:
