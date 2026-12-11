@@ -7,15 +7,19 @@ GROUP = "-100999"
 
 
 class FakeTelegram:
-    def __init__(self, updates=None, ok=True):
+    def __init__(self, updates=None, ok=True, members=()):
         self.updates = updates or []
         self.ok = ok
+        self.members = {str(m) for m in members}
         self.calls: list[tuple[str, dict]] = []
 
     def __call__(self, settings, method, body):
         self.calls.append((method, body))
         if method == "getUpdates":
             return (self.ok, {"items": self.updates}) if self.ok else (False, {})
+        if method == "getChatMember":
+            status = "member" if str(body["user_id"]) in self.members else "left"
+            return True, {"status": status}
         return True, {}
 
     def methods(self, name):
@@ -54,15 +58,26 @@ def _tap(update_id, alert, user_id, verdict, chat=CHANNEL):
 
 
 def test_alerts_are_sent_with_buttons(conn, monkeypatch):
-    s = _settings(monkeypatch)
+    s = _settings(monkeypatch, telegram_bot_username="tftp_bot")
     a, sender = _sent_alert(conn, s)
-    row = sender.markups[0]["inline_keyboard"][0]
-    assert [b["callback_data"] for b in row] == [
+    votes, (suggest,) = sender.markups[0]["inline_keyboard"]
+    assert [b["callback_data"] for b in votes] == [
         f"fb:{a['id']}:good",
         f"fb:{a['id']}:not_useful",
-        f"fb:{a['id']}:already_knew",
     ]
+    assert suggest == {"text": "✏️ Suggest a fix", "url": f"https://t.me/tftp_bot?start=fb{a['id']}"}
     assert a["feedback_markup_at"] is not None
+
+
+def test_no_suggest_button_without_bot_username(conn, monkeypatch):
+    _, sender = _sent_alert(conn, _settings(monkeypatch))
+    assert len(sender.markups[0]["inline_keyboard"]) == 1
+
+
+def test_legacy_old_news_taps_still_count(conn, monkeypatch):
+    s = _settings(monkeypatch)
+    a, _ = _sent_alert(conn, s)
+    assert feedback.collect(conn, s, FakeTelegram([_tap(1, a, 7, "already_knew")])).votes == 1
 
 
 def test_latest_vote_wins_and_counts_shown(conn, monkeypatch):
@@ -83,7 +98,7 @@ def test_latest_vote_wins_and_counts_shown(conn, monkeypatch):
     ).fetchall()
     assert [(v["telegram_user_id"], v["verdict"]) for v in votes] == [("7", "good"), ("8", "good")]
     edit = tg.methods("editMessageReplyMarkup")[-1]
-    assert edit["reply_markup"]["inline_keyboard"][0][0]["text"] == "👍 2"
+    assert edit["reply_markup"]["inline_keyboard"][0][0]["text"] == "👍 Good lead · 2"
     offset = conn.execute("SELECT value FROM app_settings WHERE key = %s", (feedback.OFFSET_KEY,))
     assert offset.fetchone()["value"] == 5
 
@@ -217,3 +232,51 @@ def test_comment_matched_through_reply_when_forward_was_missed(conn, monkeypatch
     assert feedback.collect(conn, s, FakeTelegram([first, later])).comments == 2
     rows = conn.execute("SELECT alert_id FROM alert_feedback ORDER BY id").fetchall()
     assert [r["alert_id"] for r in rows] == [a["id"], a["id"]]
+
+
+def _dm(update_id, user_id, text):
+    return {
+        "update_id": update_id,
+        "message": {
+            "message_id": 900 + update_id,
+            "chat": {"id": user_id, "type": "private"},
+            "from": {"id": user_id, "first_name": "Ann"},
+            "text": text,
+        },
+    }
+
+
+def test_suggestion_via_private_chat(conn, monkeypatch):
+    s = _settings(monkeypatch, telegram_bot_username="tftp_bot")
+    a, _ = _sent_alert(conn, s)
+    tg = FakeTelegram(
+        [_dm(1, 9, f"/start fb{a['id']}"), _dm(2, 9, "Should name the vendor in the headline")],
+        members={9},
+    )
+    summary = feedback.collect(conn, s, tg)
+    assert summary.comments == 1
+    row = conn.execute("SELECT * FROM alert_feedback").fetchone()
+    assert (row["kind"], row["alert_id"], row["comment"]) == (
+        "suggestion",
+        a["id"],
+        "Should name the vendor in the headline",
+    )
+    replies = [b["text"] for b in tg.methods("sendMessage")]
+    assert replies[0].startswith("How could alert") and replies[1].startswith("Thanks, saved")
+
+
+def test_suggestions_only_from_channel_members(conn, monkeypatch):
+    s = _settings(monkeypatch, telegram_bot_username="tftp_bot")
+    a, _ = _sent_alert(conn, s)
+    tg = FakeTelegram([_dm(1, 66, f"/start fb{a['id']}"), _dm(2, 66, "spam")])
+    assert feedback.collect(conn, s, tg).comments == 0
+    assert tg.methods("sendMessage") == []
+    assert conn.execute("SELECT count(*) AS n FROM alert_feedback").fetchone()["n"] == 0
+
+
+def test_text_without_start_gets_a_hint(conn, monkeypatch):
+    s = _settings(monkeypatch, telegram_bot_username="tftp_bot")
+    _sent_alert(conn, s)
+    tg = FakeTelegram([_dm(1, 9, "hello")], members={9})
+    assert feedback.collect(conn, s, tg).comments == 0
+    assert "Suggest a fix" in tg.methods("sendMessage")[0]["text"]
