@@ -95,6 +95,25 @@ def test_collect_reads_dates_from_article_pages_not_gdelt(monkeypatch):
     assert len(gdelt_calls) == 1  # both short terms fit in one query
 
 
+def test_rate_limit_on_later_query_keeps_earlier_results(monkeypatch):
+    mock = install(monkeypatch)
+    calls = {"n": 0}
+
+    def respond(request):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx.Response(200, json=ARTICLES)
+        return httpx.Response(429, text="Please limit requests to one every 5 seconds")
+
+    mock.add(gdelt.GDELT_DOC_URL, respond)
+    mock.add("https://localpaper.example/", lambda r: httpx.Response(200, text=PAGE))
+    terms = [f"surveillance term number {i}" for i in range(12)]
+    cursor: dict = {}
+    source = {"config": {"terms": terms, "pause_sec": 0, "max_detail_fetches": 1}}
+    items = gdelt._collect(None, source, cursor, NOW, settings_with(monkeypatch))
+    assert len(items) == 1 and "partial_at" in cursor
+
+
 # --------------------------------------------------------------------------- Atlas
 
 CSV = "AOSNUMBER,City,County,State,Agency,Technology,Vendor\n" + "\n".join(

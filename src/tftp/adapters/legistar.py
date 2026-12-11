@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -38,7 +39,7 @@ import psycopg
 from tftp.adapters import base
 from tftp.adapters.base import AdapterError, run_collector
 from tftp.config import Settings
-from tftp.dates import resolve_published
+from tftp.dates import parse_date, resolve_published
 from tftp.dispatch import AdapterResult
 from tftp.items import NormalizedItem
 from tftp.net import ResponseTooLargeError, UnsafeURLError
@@ -62,6 +63,24 @@ def matches(title: str, terms: list[str]) -> bool:
     return any(t.lower() in low for t in terms)
 
 
+_HEADER = re.compile(r"^\s*(subject|from|to|date|re)\s*:\s*", re.I)
+
+
+def clean_title(raw: str) -> str:
+    """One line, without memo headers such as 'Subject:' / 'From:' lines."""
+    lines = [ln.strip() for ln in str(raw).splitlines() if ln.strip()]
+    subject = next((_HEADER.sub("", ln) for ln in lines if ln.lower().startswith("subject")), None)
+    kept = [ln for ln in lines if not _HEADER.match(ln)]
+    return " ".join([subject] if subject else kept or lines).strip()
+
+
+def _utc(value: Any) -> Any:
+    """Legistar's *Utc fields carry no zone marker."""
+    if isinstance(value, str) and value and not value.endswith("Z") and "+" not in value[10:]:
+        return value + "Z"
+    return value
+
+
 def parse_matters(
     client: str, data: Any, now: datetime, terms: list[str] | None = None
 ) -> list[NormalizedItem]:
@@ -70,12 +89,14 @@ def parse_matters(
     items = []
     for m in data:
         mid = m.get("MatterId")
-        title = (m.get("MatterTitle") or m.get("MatterName") or "").strip()
+        title = clean_title(m.get("MatterTitle") or m.get("MatterName") or "")
         if mid is None or not title or (terms and not matches(title, terms)):
             continue
         published, status = resolve_published(
             [m.get("MatterIntroDate") or m.get("MatterAgendaDate")], now
         )
+        agenda = parse_date(m.get("MatterAgendaDate"))
+        modified = parse_date(_utc(m.get("MatterLastModifiedUtc")))
         guid = m.get("MatterGuid")
         url = f"https://{client}.legistar.com/LegislationDetail.aspx?ID={mid}"
         if guid:
@@ -90,6 +111,10 @@ def parse_matters(
                 author=body,
                 summary=title if len(title) > 300 else None,
                 published_at=published,
+                # Agenda date and the council's own change time drive freshness
+                # (dates.council_freshness); the introduced date stays the published date.
+                event_at=agenda.value if agenda else None,
+                updated_at_source=modified.value if modified else None,
                 date_status=status,
                 raw={
                     "client": client,
