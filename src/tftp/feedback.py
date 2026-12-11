@@ -185,6 +185,9 @@ def _message(conn: psycopg.Connection, settings: Settings, msg: dict) -> int:
         "SELECT id FROM alerts WHERE discussion_message_id = %s", (str(thread),)
     ).fetchone()
     if not alert:
+        alert = _alert_from_reply(conn, settings, msg, thread)
+    if not alert:
+        log.info("feedback.comment_unmatched", extra={"thread": str(thread)})
         return 0
     user_id, name = _user(msg.get("from") or {})
     conn.execute(
@@ -197,6 +200,33 @@ def _message(conn: psycopg.Connection, settings: Settings, msg: dict) -> int:
     )
     conn.commit()
     return 1
+
+
+def _alert_from_reply(
+    conn: psycopg.Connection, settings: Settings, msg: dict, thread: Any
+) -> dict | None:
+    """Backup match: a direct reply carries the channel post it answers.
+
+    Used when the automatic forward was missed (e.g. alerts sent before the group was
+    linked). Saves the thread ID so later comments in the same thread match directly.
+    """
+    reply = msg.get("reply_to_message") or {}
+    origin = reply.get("forward_origin") or {}
+    if origin.get("type") != "channel":
+        return None
+    if str((origin.get("chat") or {}).get("id")) not in _channel_ids(settings):
+        return None
+    alert = conn.execute(
+        "SELECT id FROM alerts WHERE telegram_message_id = %s ORDER BY id DESC LIMIT 1",
+        (str(origin.get("message_id")),),
+    ).fetchone()
+    if alert:
+        conn.execute(
+            "UPDATE alerts SET discussion_message_id = %s "
+            "WHERE id = %s AND discussion_message_id IS NULL",
+            (str(thread), alert["id"]),
+        )
+    return alert
 
 
 def _chat_for(settings: Settings, channel: str | None) -> str | None:

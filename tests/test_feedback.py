@@ -182,3 +182,38 @@ def test_backfill_retries_after_network_error(conn, monkeypatch):
         is None
     )
     assert feedback.collect(conn, s, FakeTelegram()).buttons_added == 1
+
+
+def test_comment_matched_through_reply_when_forward_was_missed(conn, monkeypatch):
+    s = _settings(monkeypatch)
+    a, _ = _sent_alert(conn, s)
+    origin = {
+        "type": "channel",
+        "chat": {"id": int(CHANNEL)},
+        "message_id": int(a["telegram_message_id"]),
+    }
+    first = {
+        "update_id": 20,
+        "message": {
+            "message_id": 601,
+            "chat": {"id": int(GROUP)},
+            "from": {"id": 9, "first_name": "Ann"},
+            "message_thread_id": 600,
+            "reply_to_message": {"message_id": 600, "forward_origin": origin},
+            "text": "Useful, chasing this",
+        },
+    }
+    later = {
+        "update_id": 21,
+        "message": {
+            "message_id": 602,
+            "chat": {"id": int(GROUP)},
+            "from": {"id": 10, "first_name": "Bo"},
+            "message_thread_id": 600,
+            "reply_to_message": {"message_id": 601},
+            "text": "Same",
+        },
+    }
+    assert feedback.collect(conn, s, FakeTelegram([first, later])).comments == 2
+    rows = conn.execute("SELECT alert_id FROM alert_feedback ORDER BY id").fetchall()
+    assert [r["alert_id"] for r in rows] == [a["id"], a["id"]]
