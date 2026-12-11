@@ -32,7 +32,7 @@ from tftp.store import persist_items
 log = logging.getLogger(__name__)
 
 API = "https://api.x.com/2"
-TWEET_FIELDS = "created_at,author_id,conversation_id,referenced_tweets,lang"
+TWEET_FIELDS = "created_at,author_id,conversation_id,referenced_tweets,lang,note_tweet"
 
 
 class XRateLimitedError(AdapterError):
@@ -64,7 +64,8 @@ def _get(url: str, settings: Settings) -> dict[str, Any]:
 
 def post_to_item(post: dict[str, Any], now: datetime, handle: str | None) -> NormalizedItem:
     published, status = resolve_published([post.get("created_at")], now)
-    text = post.get("text") or ""
+    # Long posts carry their full text in note_tweet; `text` is cut at ~280 chars.
+    text = (post.get("note_tweet") or {}).get("text") or post.get("text") or ""
     refs = [r.get("type") for r in post.get("referenced_tweets") or []]
     return NormalizedItem(
         external_id=str(post["id"]),

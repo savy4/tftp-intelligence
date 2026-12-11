@@ -31,7 +31,7 @@ from tftp.config import Settings
 log = logging.getLogger(__name__)
 
 STALE_SENDING = timedelta(minutes=10)
-Sender = Callable[[Settings, str, str], telegram.SendResult]
+Sender = Callable[..., telegram.SendResult]  # (settings, chat_id, text[, preview_url])
 
 
 @dataclass
@@ -174,7 +174,10 @@ def deliver(
             ),
         ).fetchone()["attempt"]
         conn.commit()
-        result = sender(settings, chat_id, alert["rendered_text"])
+        if alert.get("preview_url"):
+            result = sender(settings, chat_id, alert["rendered_text"], alert["preview_url"])
+        else:
+            result = sender(settings, chat_id, alert["rendered_text"])
         _record(conn, settings, alert, attempt, result, now, summary)
         if result.status == "retry" and result.retry_after is not None:
             summary.rate_limited = True

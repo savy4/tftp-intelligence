@@ -74,7 +74,7 @@ def _candidates(conn: psycopg.Connection, lanes: list[str], since: datetime) -> 
 def _evidence(conn: psycopg.Connection, event_id: int) -> list[dict]:
     return conn.execute(
         """
-        SELECT ev.url, ev.publisher, ev.published_at, ev.excerpt,
+        SELECT ev.url, ev.publisher, ev.published_at, ev.excerpt, si.excerpt AS post_text,
                si.source_type, si.author, si.discovered_at, si.date_status, si.title,
                s.name AS source_name, s.provenance
         FROM evidence ev
@@ -102,13 +102,13 @@ def queue_alerts(conn: psycopg.Connection, settings: Settings, now: datetime) ->
     for cand in _candidates(conn, settings.alert_lane_list(), since):
         evidence = _evidence(conn, cand["event_id"])
         follow_up = _had_alert_before(conn, cand["event_id"], cand["event_version"])
-        text = render(cand, evidence, follow_up, settings)
+        text, preview_url = render_alert(cand, evidence, follow_up, settings)
         classification = ("follow_up:" if follow_up else "") + cand["lane"]
         row = conn.execute(
             """
             INSERT INTO alerts (event_id, event_version, assessment_id, classification,
-                                rendered_text, lane, score, created_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                                rendered_text, lane, score, created_at, preview_url)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (event_id, event_version) DO NOTHING RETURNING id
             """,
             (
@@ -120,6 +120,7 @@ def queue_alerts(conn: psycopg.Connection, settings: Settings, now: datetime) ->
                 cand["lane"],
                 cand["score_total"],
                 now,
+                preview_url,
             ),
         ).fetchone()
         if row:
@@ -161,6 +162,13 @@ def _source_label(ev: dict) -> str:
 
 def render(cand: dict, evidence: list[dict], follow_up: bool, settings: Settings) -> str:
     """Telegram HTML for one alert. All dynamic text is escaped."""
+    return render_alert(cand, evidence, follow_up, settings)[0]
+
+
+def render_alert(
+    cand: dict, evidence: list[dict], follow_up: bool, settings: Settings
+) -> tuple[str, str | None]:
+    """Telegram HTML plus an optional URL for Telegram's link preview."""
     tz = ZoneInfo(settings.alert_timezone)
     out = cand["output"] if isinstance(cand["output"], dict) else json.loads(cand["output"])
     ai = cand["model"] is not None
@@ -187,6 +195,15 @@ def render(cand: dict, evidence: list[dict], follow_up: bool, settings: Settings
     )
 
     sections: list[tuple[str, str]] = []  # (name, html); later ones are dropped first
+    preview_url: str | None = None
+    post_text = primary.get("post_text") or primary.get("excerpt")
+    if is_x and settings.x_post_text_in_alerts and post_text:
+        # Matt's decision (10 Dec 2026): show the post itself in the private channel.
+        # Short posts are quoted in full; long ones (articles) use Telegram's link preview.
+        if len(post_text) <= settings.x_post_text_max_chars:
+            sections.append(("post", f"<blockquote>{esc(post_text)}</blockquote>"))
+        else:
+            preview_url = primary.get("url")
     if ai:
         if out.get("factual_summary"):
             sections.append(("summary", esc(_clip(out["factual_summary"], 700))))
@@ -222,4 +239,4 @@ def render(cand: dict, evidence: list[dict], follow_up: bool, settings: Settings
             break
         victim = drop_order.pop(0)
         sections = [(n, h) for n, h in sections if n != victim]
-    return text[:TELEGRAM_LIMIT]
+    return text[:TELEGRAM_LIMIT], preview_url

@@ -117,7 +117,7 @@ def test_lanes_and_age_filter(conn, monkeypatch):
     assert alerts.queue_alerts(conn, only_breaking, NOW).queued == 0
 
 
-def test_x_post_text_never_pasted_without_ai(conn, settings):
+def test_x_post_text_not_pasted_by_default(conn, settings):
     make_event(
         conn,
         source_type="x_account",
@@ -131,6 +131,62 @@ def test_x_post_text_never_pasted_without_ai(conn, settings):
     assert "RAW POST TEXT" not in text
     assert "Post by @EFF on X" in text
     assert 'href="https://x.com/i/web/status/123"' in text
+
+
+def test_x_post_text_quoted_when_enabled(conn, monkeypatch):
+    s = settings_with(monkeypatch, x_post_text_in_alerts="true")
+    make_event(
+        conn,
+        source_type="x_account",
+        author="@EFF",
+        title="Flock <cameras> & more",
+        excerpt="Flock <cameras> & more",
+        url="https://x.com/i/web/status/124",
+    )
+    alerts.queue_alerts(conn, s, NOW)
+    text = conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
+    assert "<blockquote>Flock &lt;cameras&gt; &amp; more</blockquote>" in text
+    assert conn.execute("SELECT preview_url FROM alerts").fetchone()["preview_url"] is None
+
+
+def test_ai_reviewed_x_alert_quotes_full_post_not_claude_snippet(conn, monkeypatch):
+    s = settings_with(monkeypatch, x_post_text_in_alerts="true")
+    make_event(
+        conn,
+        source_type="x_account",
+        author="@EFF",
+        model="analysis-model",
+        output=AI_OUTPUT,
+        title="Full post about Flock cameras in Denver",
+        excerpt="Full post about Flock cameras in Denver",
+        url="https://x.com/i/web/status/126",
+    )
+    conn.execute("UPDATE evidence SET excerpt = 'cameras in Denver'")  # Claude's quote
+    conn.commit()
+    alerts.queue_alerts(conn, s, NOW)
+    text = conn.execute("SELECT rendered_text FROM alerts").fetchone()["rendered_text"]
+    assert "<blockquote>Full post about Flock cameras in Denver</blockquote>" in text
+
+
+def test_long_x_post_uses_link_preview(conn, monkeypatch):
+    s = settings_with(monkeypatch, x_post_text_in_alerts="true", x_post_text_max_chars="100")
+    long_text = "Flock " * 40
+    make_event(
+        conn,
+        source_type="x_account",
+        author="@EFF",
+        title=long_text[:140],
+        excerpt=long_text,
+        url="https://x.com/i/web/status/125",
+    )
+    alerts.queue_alerts(conn, s, NOW)
+    row = conn.execute("SELECT rendered_text, preview_url FROM alerts").fetchone()
+    assert "<blockquote>" not in row["rendered_text"]
+    assert row["preview_url"] == "https://x.com/i/web/status/125"
+    sender = FakeSender()
+    live = settings_with(monkeypatch, x_post_text_in_alerts="true", **LIVE)
+    outbox.deliver(conn, live, NOW, sender)
+    assert sender.previews == ["https://x.com/i/web/status/125"]
 
 
 def test_ai_alert_uses_model_wording_escaped(conn, settings):
@@ -188,9 +244,11 @@ class FakeSender:
     def __init__(self, *results):
         self.results = list(results)
         self.calls = []
+        self.previews = []
 
-    def __call__(self, settings, chat_id, text):
+    def __call__(self, settings, chat_id, text, preview_url=None):
         self.calls.append((chat_id, text))
+        self.previews.append(preview_url)
         if self.results:
             return self.results.pop(0)
         return telegram.SendResult("sent", message_id=str(len(self.calls)))

@@ -10,6 +10,7 @@ What is cleared for X items older than the window:
 - evidence rows citing them: title, excerpt
 - events whose title was taken from the post: replaced with "X post by <author>"
 - assessments of events with X evidence: supporting_quotes removed from the output
+- stored alert text for those events: quoted post text (<blockquote>) removed
 """
 
 from __future__ import annotations
@@ -57,6 +58,16 @@ def purge_x_content(conn: psycopg.Connection, now: datetime, days: int) -> int:
         """
         UPDATE assessments SET output = output - 'supporting_quotes'
         WHERE output ? 'supporting_quotes'
+          AND event_id IN (SELECT event_id FROM evidence WHERE item_id = ANY(%s))
+        """,
+        (ids,),
+    )
+    conn.execute(
+        r"""
+        UPDATE alerts
+        SET rendered_text =
+            regexp_replace(rendered_text, '<blockquote>.*?</blockquote>\n?', '', 'g')
+        WHERE rendered_text LIKE '%%<blockquote>%%'
           AND event_id IN (SELECT event_id FROM evidence WHERE item_id = ANY(%s))
         """,
         (ids,),
