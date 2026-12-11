@@ -280,3 +280,29 @@ def test_text_without_start_gets_a_hint(conn, monkeypatch):
     tg = FakeTelegram([_dm(1, 9, "hello")], members={9})
     assert feedback.collect(conn, s, tg).comments == 0
     assert "Suggest a fix" in tg.methods("sendMessage")[0]["text"]
+
+
+def test_reply_posted_in_channel_is_saved(conn, monkeypatch):
+    s = _settings(monkeypatch)
+    a, _ = _sent_alert(conn, s)
+    reply = {
+        "update_id": 30,
+        "channel_post": {
+            "message_id": 77,
+            "chat": {"id": int(CHANNEL), "type": "channel"},
+            "author_signature": "Matt",
+            "reply_to_message": {"message_id": int(a["telegram_message_id"])},
+            "text": "Good one, assign it",
+        },
+    }
+    unrelated = {
+        "update_id": 31,
+        "channel_post": {"message_id": 78, "chat": {"id": int(CHANNEL)}, "text": "hello all"},
+    }
+    assert feedback.collect(conn, s, FakeTelegram([reply, unrelated])).comments == 1
+    row = conn.execute("SELECT * FROM alert_feedback").fetchone()
+    assert (row["alert_id"], row["comment"], row["telegram_user_name"]) == (
+        a["id"],
+        "Good one, assign it",
+        "Matt",
+    )

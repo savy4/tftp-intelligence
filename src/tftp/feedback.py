@@ -106,7 +106,11 @@ def collect(
     ok, result = call(
         settings,
         "getUpdates",
-        {"offset": offset, "timeout": 0, "allowed_updates": ["callback_query", "message"]},
+        {
+            "offset": offset,
+            "timeout": 0,
+            "allowed_updates": ["callback_query", "message", "channel_post"],
+        },
     )
     if not ok:  # includes 409 when another run is polling; try again next run
         summary.errors.append("getUpdates failed")
@@ -123,6 +127,8 @@ def collect(
                     touched.add(alert_id)
             elif "message" in upd:
                 summary.comments += _message(conn, settings, upd["message"], call)
+            elif "channel_post" in upd:
+                summary.comments += _channel_reply(conn, settings, upd["channel_post"])
         except Exception as exc:  # one bad update must not block the rest
             conn.rollback()
             summary.errors.append(f"update {upd.get('update_id')}: {type(exc).__name__}")
@@ -218,6 +224,43 @@ def _message(conn: psycopg.Connection, settings: Settings, msg: dict, call: Call
         VALUES (%s, 'comment', %s, %s, %s, %s, %s)
         """,
         (alert["id"], text[:MAX_COMMENT], user_id, name, chat_id, str(msg.get("message_id"))),
+    )
+    conn.commit()
+    return 1
+
+
+def _channel_reply(conn: psycopg.Connection, settings: Settings, post: dict) -> int:
+    """A channel admin using Reply on an alert posts into the channel itself; keep it."""
+    chat_id = str((post.get("chat") or {}).get("id"))
+    if chat_id not in _channel_ids(settings):
+        return 0
+    text = post.get("text") or post.get("caption")
+    target = (post.get("reply_to_message") or {}).get("message_id")
+    alert = None
+    if text and target is not None:
+        alert = conn.execute(
+            "SELECT id FROM alerts WHERE telegram_message_id = %s ORDER BY id DESC LIMIT 1",
+            (str(target),),
+        ).fetchone()
+    if not alert:
+        log.info("feedback.channel_post_ignored", extra={"reply_to": str(target)})
+        return 0
+    frm = post.get("from") or {}
+    user_id, name = _user(frm) if frm else ("channel", post.get("author_signature") or "")
+    conn.execute(
+        """
+        INSERT INTO alert_feedback (alert_id, kind, comment, telegram_user_id,
+                                    telegram_user_name, telegram_chat_id, telegram_message_id)
+        VALUES (%s, 'comment', %s, %s, %s, %s, %s)
+        """,
+        (
+            alert["id"],
+            text[:MAX_COMMENT],
+            user_id,
+            name[:100],
+            chat_id,
+            str(post.get("message_id")),
+        ),
     )
     conn.commit()
     return 1
