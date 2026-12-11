@@ -103,7 +103,7 @@ def queue_alerts(conn: psycopg.Connection, settings: Settings, now: datetime) ->
     for cand in _candidates(conn, settings.alert_lane_list(), since):
         evidence = _evidence(conn, cand["event_id"])
         follow_up = _had_alert_before(conn, cand["event_id"], cand["event_version"])
-        text, preview_url = render_alert(cand, evidence, follow_up, settings)
+        text, preview_url = render_alert(cand, evidence, follow_up, settings, now=now)
         classification = ("follow_up:" if follow_up else "") + cand["lane"]
         row = conn.execute(
             """
@@ -194,8 +194,20 @@ def render(cand: dict, evidence: list[dict], follow_up: bool, settings: Settings
     return render_alert(cand, evidence, follow_up, settings)[0]
 
 
+LATE_AFTER = timedelta(hours=1)
+
+
+def _age(delta: timedelta) -> str:
+    hours = delta.total_seconds() / 3600
+    return f"{int(delta.total_seconds() // 60)} min" if hours < 1 else f"{hours:.0f} h"
+
+
 def render_alert(
-    cand: dict, evidence: list[dict], follow_up: bool, settings: Settings
+    cand: dict,
+    evidence: list[dict],
+    follow_up: bool,
+    settings: Settings,
+    now: datetime | None = None,
 ) -> tuple[str, str | None]:
     """Telegram HTML plus an optional URL for Telegram's link preview.
 
@@ -224,8 +236,17 @@ def render_alert(
     when = esc(_when(primary.get("published_at"), tz))
     if status != "verified":
         when += f" <i>(date {esc(status)})</i>"
+    # Flag alerts that reach the channel well after the post was published or found
+    # (rechecks, backlog, slow sources), so nobody mistakes them for breaking news.
+    late = ""
+    if now is not None:
+        published, found = primary.get("published_at"), primary.get("discovered_at")
+        if published and now - published > timedelta(hours=6):
+            late = f"⏳ <b>Late:</b> posted {_age(now - published)} ago"
+        elif found and now - found > LATE_AFTER:
+            late = f"⏳ <b>Late:</b> found {_age(now - found)} ago"
     header = [
-        f"{badge} · {cand['score_total']}/100",
+        f"{badge} · {cand['score_total']}/100" + (f"\n{late}" if late else ""),
         f"<b>{esc(_clip(headline, 200))}</b>",
         f"🕒 {when} · {esc(_source_label(primary))}",
     ]
