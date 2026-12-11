@@ -78,6 +78,10 @@ class Settings(BaseSettings):
     telegram_admin_chat_id: str | None = None
     telegram_channel: Literal["test", "production"] = "test"
     telegram_max_per_run: int = Field(default=10, ge=1, le=30)
+    # Staff feedback: buttons under each alert, and comments from the channel's linked
+    # discussion group (the bot must be an admin there to read messages).
+    telegram_feedback_enabled: bool = False
+    telegram_discussion_group_id: str | None = None
 
     # Alerts
     alert_lanes: str = "breaking,high_priority,investigative"

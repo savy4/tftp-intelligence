@@ -58,6 +58,21 @@ search switches stay `false`.
 - Once `DRY_RUN=false` is approved, the daily report and admin notices go to Matt's
   chat, and alerts go to the test channel.
 
+## Staff feedback (buttons and comments)
+
+1. In Telegram, create a private group (e.g. "TFTP Intelligence Discussion"), then in the
+   channel: Edit → Discussion → pick that group. Each post gets a Comment button.
+2. Add the bot to the group and make it an admin (no extra permissions needed). This lets
+   it read comments.
+3. Find the group's chat ID (forward a group message to the bot and read `getUpdates`, or
+   use the channel's linked chat ID). It starts with `-100`.
+4. On Railway set `TELEGRAM_FEEDBACK_ENABLED=true` and `TELEGRAM_DISCUSSION_GROUP_ID`.
+
+Each run reads new taps and comments with `getUpdates`, so a tap registers within about
+5 minutes and the button labels then show counts. The latest tap per person wins.
+Alerts sent before feedback was on get buttons added automatically. Review it with
+`tftp feedback list --days 7`.
+
 ## Going live, step by step (each needs approval)
 
 1. `DRY_RUN=false`: alerts go to the private **test** channel.
