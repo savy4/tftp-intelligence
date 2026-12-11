@@ -573,7 +573,7 @@ direct_sources:
   # token required); sfgov, longbeach, detroit, minneapolismn (stale or empty).
   - id: legistar_councils
     type: legistar_api
-    enabled: false
+    enabled: true  # Matt approved 11 Dec 2026
     interval_min: 120
     provenance: primary
     priority: 70
