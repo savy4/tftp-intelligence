@@ -77,6 +77,16 @@ Each run reads new taps and comments with `getUpdates`, so a tap registers withi
 Alerts sent before feedback was on get buttons added automatically. Review it with
 `tftp feedback list --days 7`.
 
+## GDELT news search and Atlas of Surveillance
+
+- `gdelt_api:gdelt_local_news` (in `config/sources.yaml`, disabled) searches GDELT's news
+  index every 15 minutes with one request for all terms. New articles are fetched (10 per
+  run) to read their own publication date; GDELT's crawl time is never used as one.
+  Test with `tftp sources test gdelt_api:gdelt_local_news`, then set `enabled: true`.
+- Atlas: set `ATLAS_ENABLED=true` (its CSV needs `ATLAS_MAX_MB`, default 25, above the
+  usual 2 MB cap), run `tftp atlas refresh` once, then `tftp run` refreshes it weekly.
+  Alerts about a place and a technology get a "📚 Atlas:" line. Reference only.
+
 ## Going live, step by step (each needs approval)
 
 1. `DRY_RUN=false`: alerts go to the private **test** channel.

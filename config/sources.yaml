@@ -541,3 +541,30 @@ direct_sources:
     interval_min: 60
     provenance: original_reporting
     priority: 60
+  # GDELT news search (local papers and TV). Matt chose this 10 Dec 2026. Not yet
+  # live-tested: run `tftp sources test gdelt_api:gdelt_local_news` before enabling.
+  # Items are dated from the article page, never GDELT's crawl time.
+  - id: gdelt_local_news
+    type: gdelt_api
+    enabled: false
+    interval_min: 15
+    provenance: secondary
+    priority: 55
+    terms:
+      - "Flock Safety"
+      - "license plate reader"
+      - "license plate readers"
+      - ALPR
+      - ShotSpotter
+      - SoundThinking
+      - "facial recognition"
+      - "real-time crime center"
+      - "Fusus"
+      - "Clearview AI"
+      - "cell-site simulator"
+      - "police drone"
+    source_country: US
+    language: english
+    timespan_min: 60
+    max_records: 75
+    max_detail_fetches: 10

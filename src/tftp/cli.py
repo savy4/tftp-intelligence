@@ -269,6 +269,28 @@ def _run_outbox(conn: psycopg.Connection, settings: Settings) -> str:
     )
 
 
+atlas_app = typer.Typer(help="EFF Atlas of Surveillance reference data.", no_args_is_help=True)
+app.add_typer(atlas_app, name="atlas")
+
+
+@atlas_app.command("refresh")
+def atlas_refresh() -> None:
+    """Download the Atlas CSV now (needs ATLAS_ENABLED=true)."""
+    from tftp import atlas
+    from tftp.adapters.base import utcnow
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        result = atlas.refresh(conn, settings, utcnow(), force=True)
+    if result.skipped:
+        typer.echo("Atlas is off (set ATLAS_ENABLED=true).")
+    elif result.error:
+        typer.echo(f"Atlas refresh failed: {result.error} ({result.rows} rows parsed)")
+        raise typer.Exit(1)
+    else:
+        typer.echo(f"Atlas refreshed: {result.rows} rows")
+
+
 feedback_app = typer.Typer(help="Staff feedback from Telegram.", no_args_is_help=True)
 app.add_typer(feedback_app, name="feedback")
 
@@ -320,6 +342,10 @@ def run_cmd() -> None:
         delivered = _run_outbox(conn, settings)
         now = utcnow()
         purged = purge_x_content(conn, now, settings.x_retention_days)
+        if not summary.stopped_for_time:
+            from tftp import atlas
+
+            atlas.refresh(conn, settings, now)  # weekly; no-op when off or fresh
         record_run(
             conn,
             now,

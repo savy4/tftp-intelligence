@@ -106,6 +106,8 @@ DirectType = Literal[
     "sam_gov_api",
     "congress_gov_api",
     "legistar_api",
+    "gdelt_api",
+    "muckrock_api",
     "other",
 ]
 
