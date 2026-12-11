@@ -89,6 +89,12 @@ class Settings(BaseSettings):
     # Bot username (no @) for the "Suggest a fix" button; button hidden when unset.
     telegram_bot_username: str | None = None
 
+    # EFF Atlas of Surveillance reference data (weekly refresh). Its CSV is larger than
+    # the 2 MB fetch cap, so it has its own cap; off until Matt approves that exception.
+    atlas_enabled: bool = False
+    atlas_csv_url: str = "https://atlasofsurveillance.org/download.csv"
+    atlas_max_mb: int = Field(default=25, ge=1, le=100)
+
     # Alerts
     alert_lanes: str = "breaking,high_priority,investigative"
     alert_max_age_hours: int = Field(default=12, ge=1)

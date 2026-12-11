@@ -58,7 +58,8 @@ def _candidates(conn: psycopg.Connection, lanes: list[str], since: datetime) -> 
         )
         SELECT l.id AS assessment_id, l.event_id, l.event_version, l.lane, l.score_total,
                l.model, l.output, l.created_at AS assessed_at,
-               e.public_id, e.title AS event_title, e.status AS event_status
+               e.public_id, e.title AS event_title, e.status AS event_status,
+               e.jurisdiction
         FROM latest l
         JOIN events e ON e.id = l.event_id AND e.version = l.event_version
         WHERE l.lane = ANY(%s)
@@ -103,6 +104,8 @@ def queue_alerts(conn: psycopg.Connection, settings: Settings, now: datetime) ->
     for cand in _candidates(conn, settings.alert_lane_list(), since):
         evidence = _evidence(conn, cand["event_id"])
         follow_up = _had_alert_before(conn, cand["event_id"], cand["event_version"])
+        cand = dict(cand)
+        cand["atlas_note"] = _atlas_note(conn, cand)
         text, preview_url = render_alert(cand, evidence, follow_up, settings, now=now)
         classification = ("follow_up:" if follow_up else "") + cand["lane"]
         row = conn.execute(
@@ -129,6 +132,22 @@ def queue_alerts(conn: psycopg.Connection, settings: Settings, now: datetime) ->
             summary.follow_ups += int(follow_up)
     conn.commit()
     return summary
+
+
+def _atlas_note(conn: psycopg.Connection, cand: dict) -> str | None:
+    from tftp import atlas
+
+    out = cand["output"] if isinstance(cand["output"], dict) else json.loads(cand["output"])
+    jurisdiction = cand.get("jurisdiction") or out.get("jurisdiction")
+    text = " ".join(
+        str(x or "")
+        for x in (cand.get("event_title"), out.get("headline"), out.get("factual_summary"))
+    )
+    try:
+        return atlas.note(conn, jurisdiction, text)
+    except Exception:  # reference data must never block an alert
+        conn.rollback()
+        return None
 
 
 # --------------------------------------------------------------------------- rendering
@@ -287,6 +306,9 @@ def render_alert(
     elif not is_x and primary.get("excerpt"):
         summary.append(("summary", esc(_clip(primary["excerpt"], 400))))
 
+    if cand.get("atlas_note"):
+        notes.append(("atlas", esc(cand["atlas_note"])))
+
     caveats: list[tuple[str, str]] = []
     limits = list(out.get("limitations") or [])
     if out.get("claim_type") == "allegation":
@@ -309,7 +331,7 @@ def render_alert(
     footer += " · AI-assessed" if ai else " · keyword match"
 
     blocks = [post, summary, notes, caveats, links]
-    drop_order = ["also", "angle", "limits", "why", "new"]
+    drop_order = ["also", "atlas", "angle", "limits", "why", "new"]
     while True:
         parts = ["\n".join(header)]
         parts += ["\n".join(h for _, h in b) for b in blocks if b]
