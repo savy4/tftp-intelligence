@@ -268,3 +268,21 @@ def test_keyword_miss_still_dropped_when_claude_cannot_judge(conn, monkeypatch):
 
 def test_spyware_terms_pass_keyword_filter():
     assert default_screener().screen("Paragon spyware found on phone", None).passes
+
+
+def test_x_thread_posts_become_one_event(conn):
+    def post(ext, author="111", conv="900"):
+        return {
+            "source_type": "x_account",
+            "external_id": ext,
+            "url_hash": f"h{ext}",
+            "raw": {"author_id": author, "conversation_id": conv},
+        }
+
+    kw = {"entities": [], "status": "other", "jurisdiction": None, "now": NOW}
+    a = events.match_or_create(conn, post("900"), title="Paragon spyware found on phone", **kw)
+    b = events.match_or_create(conn, post("901"), title="Forensics confirm it", **kw)
+    c = events.match_or_create(conn, post("902", author="222"), title="Reply by someone", **kw)
+    assert a.event_id == b.event_id and not b.created and not b.material_change
+    assert c.event_id != a.event_id  # other people's replies are not merged into the thread
+    assert "xthread:111:900" in events.dedupe_keys(post("903"))
