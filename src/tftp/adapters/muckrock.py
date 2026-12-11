@@ -10,6 +10,8 @@ Config (in config/sources.yaml):
   statuses       default ["done", "partial"]
   lookback_days  requests updated in the last N days, default 7
   pause_sec      pause between requests, default 1.1
+  max_pages      result pages (50 each) per term, default 3
+  max_agency_lookups  agency/jurisdiction lookups per run for links, default 20
 
 Live check (10 Dec 2026): /api_v2/requests/ answers 401 without credentials. API v2
 has no static key (the old profile-page token was API v1): as MuckRock's own
@@ -36,7 +38,9 @@ from tftp.dates import resolve_published
 from tftp.dispatch import AdapterResult
 from tftp.items import NormalizedItem
 
-API = "https://www.muckrock.com/api_v2/requests/"
+SITE = "https://www.muckrock.com"
+API_ROOT = f"{SITE}/api_v2/"
+API = f"{API_ROOT}requests/"
 TOKEN_URL = "https://accounts.muckrock.com/api/token/"  # noqa: S105 (a URL)
 
 
@@ -78,9 +82,9 @@ def parse_requests(data: Any, statuses: set[str], now: datetime) -> list[Normali
         rid, title = r.get("id"), (r.get("title") or "").strip()
         if rid is None or not title or (statuses and r.get("status") not in statuses):
             continue
-        url = r.get("absolute_url")
+        url = r.get("absolute_url")  # absent in api_v2 (live test 11 Dec); built later
         if isinstance(url, str) and url.startswith("/"):
-            url = "https://www.muckrock.com" + url
+            url = SITE + url
         if not (isinstance(url, str) and url.startswith("https://")):
             url = None
         published, status = resolve_published(
@@ -95,7 +99,7 @@ def parse_requests(data: Any, statuses: set[str], now: datetime) -> list[Normali
                 summary=(r.get("requested_docs") or "")[:500] or None,
                 published_at=published,
                 date_status=status,
-                raw={"status": r.get("status"), "agency": r.get("agency")},
+                raw={"status": r.get("status"), "agency": r.get("agency"), "slug": r.get("slug")},
             )
         )
     return items
@@ -116,15 +120,112 @@ def _collect(
     since = now - timedelta(days=int(config.get("lookback_days", 7)))
     pause = float(config.get("pause_sec", 1.1))
     headers = {"Accept": "application/json", "Authorization": f"Bearer {access_token(settings)}"}
+    max_pages = int(config.get("max_pages", 3))
     items: dict[str, NormalizedItem] = {}
-    for i, term in enumerate(terms):
-        if i and pause:
+    calls = 0
+    for term in terms:
+        url: str | None = requests_url(term, since)
+        for _ in range(max_pages):
+            if url is None:
+                break
+            if calls and pause:
+                time.sleep(pause)
+            calls += 1
+            data = _get_json(url, headers)
+            for item in parse_requests(data, statuses, now):
+                items.setdefault(item.external_id, item)
+            url = _next_page(data)
+    kept = list(items.values())
+    add_links(kept, headers, pause, int(config.get("max_agency_lookups", 20)))
+    return kept
+
+
+def _get_json(url: str, headers: dict[str, str]) -> Any:
+    res = base.HTTP.get(url, headers=headers)
+    check_status(res, url.split("?")[0])
+    try:
+        return json.loads(res.content)
+    except ValueError as e:
+        raise AdapterError("MuckRock: response was not JSON") from e
+
+
+def _next_page(data: Any) -> str | None:
+    nxt = data.get("next") if isinstance(data, dict) else None
+    # Follow only MuckRock's own API (the link is downloaded data, not trusted).
+    return nxt if isinstance(nxt, str) and nxt.startswith(API) else None
+
+
+def _ref_id(value: Any) -> int | None:
+    """An API reference: a bare id, or an object carrying one."""
+    if isinstance(value, dict):
+        value = value.get("id")
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.isdigit():
+        return int(value)
+    return None
+
+
+def request_page(jurisdiction: dict[str, Any], slug: str, rid: str) -> str | None:
+    """Build /foi/<jurisdiction-slug>-<jurisdiction-id>/<slug>-<id>/, MuckRock's page path."""
+    jslug, jid = jurisdiction.get("slug"), _ref_id(jurisdiction)
+    ok = all(isinstance(v, str) and v and "/" not in v for v in (jslug, slug))
+    if not (ok and jid is not None and rid.isdigit()):
+        return None
+    return f"{SITE}/foi/{jslug}-{jid}/{slug}-{rid}/"
+
+
+def add_links(
+    items: list[NormalizedItem], headers: dict[str, str], pause: float, max_lookups: int
+) -> None:
+    """Fill in request page links and agency names (api_v2 gives only an agency id).
+
+    Lookups are cached per run and capped; a failed lookup leaves the item without a
+    link rather than failing the source.
+    """
+    agencies: dict[int, dict[str, Any] | None] = {}
+    jurisdictions: dict[int, dict[str, Any] | None] = {}
+    lookups = 0
+
+    def fetch(kind: str, ref: int, cache: dict[int, dict[str, Any] | None]) -> Any:
+        nonlocal lookups
+        if ref in cache:
+            return cache[ref]
+        if lookups >= max_lookups:
+            return None
+        if pause:
             time.sleep(pause)
-        res = base.HTTP.get(requests_url(term, since), headers=headers)
-        check_status(res, API)
-        for item in parse_requests(json.loads(res.content), statuses, now):
-            items.setdefault(item.external_id, item)
-    return list(items.values())
+        lookups += 1
+        try:
+            data = _get_json(f"{API_ROOT}{kind}/{ref}/", headers)
+        except AdapterError:
+            data = None
+        cache[ref] = data if isinstance(data, dict) else None
+        return cache[ref]
+
+    for item in items:
+        raw = item.raw
+        agency_id = _ref_id(raw.get("agency"))
+        agency = fetch("agencies", agency_id, agencies) if agency_id is not None else None
+        if not agency:
+            continue
+        name = agency.get("name")
+        if isinstance(name, str) and name.strip():
+            raw["agency_name"] = name.strip()[:200]
+            item.title = (item.title or "").replace(
+                "Records request: ", f"Records request ({raw['agency_name']}): ", 1
+            )[:300]
+        if item.url:
+            continue
+        jur = agency.get("jurisdiction")
+        if not isinstance(jur, dict) or not jur.get("slug"):
+            jid = _ref_id(jur)
+            jur = fetch("jurisdictions", jid, jurisdictions) if jid is not None else None
+        slug = raw.get("slug")
+        if isinstance(jur, dict) and isinstance(slug, str):
+            item.url = request_page(jur, slug, item.external_id)
 
 
 def muckrock_adapter(
