@@ -254,7 +254,12 @@ def process(
                 raw_scores = scoring.cross_feed_boost(raw_scores)
                 output["cross_feed_x"] = chatter
         scores = scoring.clamp_scores(raw_scores, fresh)
-        chosen = scoring.lane(scores, fresh, investigative=investigative)
+        chosen = scoring.lane(
+            scores,
+            fresh,
+            investigative=investigative,
+            thresholds=scoring.Thresholds.from_settings(settings),
+        )
         match = events.match_or_create(
             conn,
             row,

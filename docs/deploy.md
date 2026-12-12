@@ -99,3 +99,21 @@ Alerts sent before feedback was on get buttons added automatically. Review it wi
 
 To stop alerts at any time, run `tftp alerts pause`, or set `NOTIFICATIONS_ENABLED=false`
 in Railway. To stop everything, remove the Cron Schedule.
+
+## Dashboard settings (store the job reads)
+
+Each run loads the Railway variables first, then applies values saved from the staff
+dashboard (table `settings_overrides`). A change takes effect on the next run, with no
+redeploy. Every change is logged in `settings_history` and can be undone.
+
+- Only settings listed in `src/tftp/overrides.py` (`TUNABLE`) can be changed this way.
+  Secrets, the database URL and Telegram chat IDs stay in Railway only.
+- Spend caps can be lowered freely, but never raised above their ceiling:
+  `BUDGET_CEILING_*` if set, otherwise the cap's own Railway value.
+- Claude models can be switched only to IDs listed in `ANTHROPIC_MODEL_CHOICES`.
+- If a saved value stops being valid (say Railway lowers a ceiling), the run ignores it,
+  uses the Railway value, and sends one admin notice.
+- Until the web dashboard ships, the same store is reachable from the CLI:
+  `tftp settings list`, `tftp settings set KEY VALUE --by NAME`,
+  `tftp settings unset KEY --by NAME`, `tftp settings history`,
+  `tftp settings undo ID --by NAME`.
