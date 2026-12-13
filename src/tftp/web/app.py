@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -24,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from tftp import db
+from tftp import db, overrides
 from tftp.config import Settings
 from tftp.web import auth, data
 
@@ -276,11 +277,98 @@ def create_app(
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(
         request: Request,
+        error: str | None = None,
+        key: str | None = None,
+        saved: str | None = None,
         user: dict[str, Any] = Depends(current_user),
         conn: psycopg.Connection = Depends(get_conn),
     ) -> HTMLResponse:
         eff = data.effective(conn, settings)
-        return page(request, "settings.html", user, groups=data.settings_groups(settings, eff))
+        groups = data.settings_groups(settings, eff)
+        for g in groups:
+            for r in g["rows"]:
+                r["editable"] = data.can_edit(user, r["key"])
+        return page(
+            request,
+            "settings.html",
+            user,
+            groups=groups,
+            error=error,
+            error_key=key,
+            saved=saved,
+        )
+
+    def back_to_settings(**query: str) -> RedirectResponse:
+        anchor = f"#{query['key']}" if query.get("key") else ""
+        return RedirectResponse(f"/settings?{urlencode(query)}{anchor}", status_code=303)
+
+    def editable_or_403(user: dict[str, Any], key: str) -> None:
+        if key not in overrides.TUNABLE:
+            raise HTTPException(404, "Unknown setting")
+        if not data.can_edit(user, key):
+            raise HTTPException(403, "Only admins can change this setting")
+
+    @app.post("/settings/{key}")
+    def settings_save(
+        key: str,
+        value: str = Form(""),
+        note: str = Form(""),
+        csrf: str = Form(""),
+        user: dict[str, Any] = Depends(current_user),
+        conn: psycopg.Connection = Depends(get_conn),
+    ) -> Response:
+        check_csrf(user, csrf)
+        editable_or_403(user, key)
+        try:
+            overrides.set_value(
+                conn, settings, key, value, user["label"], note.strip()[:300] or None
+            )
+        except overrides.SettingError as exc:
+            conn.rollback()
+            return back_to_settings(key=key, error=str(exc)[:300])
+        conn.commit()
+        return back_to_settings(key=key, saved="1")
+
+    @app.post("/settings/{key}/reset")
+    def settings_reset(
+        key: str,
+        csrf: str = Form(""),
+        user: dict[str, Any] = Depends(current_user),
+        conn: psycopg.Connection = Depends(get_conn),
+    ) -> Response:
+        check_csrf(user, csrf)
+        editable_or_403(user, key)
+        try:
+            overrides.unset(conn, settings, key, user["label"], "back to Railway value")
+        except overrides.SettingError as exc:
+            conn.rollback()
+            return back_to_settings(key=key, error=str(exc)[:300])
+        conn.commit()
+        return back_to_settings(key=key, saved="1")
+
+    @app.post("/changes/{change_id}/undo")
+    def changes_undo(
+        change_id: int,
+        csrf: str = Form(""),
+        user: dict[str, Any] = Depends(current_user),
+        conn: psycopg.Connection = Depends(get_conn),
+    ) -> Response:
+        check_csrf(user, csrf)
+        row = conn.execute(
+            "SELECT key FROM settings_history WHERE id = %s", (change_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Unknown change")
+        editable_or_403(user, row["key"])
+        try:
+            overrides.undo(conn, settings, change_id, user["label"])
+        except overrides.SettingError as exc:
+            conn.rollback()
+            return RedirectResponse(
+                "/changes?" + urlencode({"error": str(exc)[:300]}), status_code=303
+            )
+        conn.commit()
+        return RedirectResponse("/changes", status_code=303)
 
     @app.get("/keys", response_class=HTMLResponse)
     def keys(
@@ -301,10 +389,14 @@ def create_app(
     @app.get("/changes", response_class=HTMLResponse)
     def changes(
         request: Request,
+        error: str | None = None,
         user: dict[str, Any] = Depends(current_user),
         conn: psycopg.Connection = Depends(get_conn),
     ) -> HTMLResponse:
-        return page(request, "changes.html", user, rows=data.changes(conn))
+        rows = [dict(r) for r in data.changes(conn)]
+        for r in rows:
+            r["undoable"] = r["kind"] == "setting" and data.can_edit(user, r["what"])
+        return page(request, "changes.html", user, rows=rows, error=error)
 
     # --- people (admins) ---------------------------------------------------------
 

@@ -2,8 +2,9 @@
 {% block title %}Change log{% endblock %}
 {% block body %}
 <h1>Change log</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
 <table>
-  <thead><tr><th>When</th><th>Who</th><th>What</th><th>Change</th></tr></thead>
+  <thead><tr><th>When</th><th>Who</th><th>What</th><th>Change</th><th></th></tr></thead>
   <tbody>
   {% for r in rows %}
   <tr>
@@ -11,8 +12,13 @@
     <td>{{ r.actor }}</td>
     <td>{{ r.what | replace("_", " ") }}</td>
     <td>{% if r.kind == "setting" %}{{ "Railway/default" if r.old_value is none else r.old_value }} → {{ "Railway/default" if r.new_value is none else r.new_value }}{% if r.detail %} <span class="muted">({{ r.detail }})</span>{% endif %}{% else %}<span class="muted small">{{ r.detail }}</span>{% endif %}</td>
+    <td>{% if r.undoable %}
+      <form method="post" action="/changes/{{ r.id }}/undo" class="inline">
+        <input type="hidden" name="csrf" value="{{ user.csrf }}">
+        <button type="submit" class="link">Undo</button>
+      </form>{% endif %}</td>
   </tr>
-  {% else %}<tr><td colspan="4">No changes yet.</td></tr>
+  {% else %}<tr><td colspan="5">No changes yet.</td></tr>
   {% endfor %}
   </tbody>
 </table>

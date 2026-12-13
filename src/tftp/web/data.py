@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal, get_args, get_origin
 
 import psycopg
 
@@ -92,8 +92,28 @@ def sources(conn: psycopg.Connection) -> list[dict[str, Any]]:
     ).fetchall()
 
 
+def input_spec(name: str, base: Settings, current: Any) -> dict[str, Any]:
+    """How the Settings page edits a value: on/off, a fixed list, or a text box."""
+    annotation = Settings.model_fields[name].annotation
+    if annotation is bool:
+        return {"kind": "bool"}
+    if get_origin(annotation) is Literal:
+        return {"kind": "choice", "options": [str(a) for a in get_args(annotation)]}
+    if name in ("anthropic_screen_model", "anthropic_analysis_model"):
+        options = list(dict.fromkeys([*base.model_choice_list(), current, getattr(base, name)]))
+        return {"kind": "choice", "options": [o for o in options if o]}
+    return {"kind": "text"}
+
+
+def can_edit(user: dict[str, Any], key: str) -> bool:
+    t = overrides.TUNABLE.get(key)
+    return t is not None and (user["role"] == "admin" or t.role == "editor")
+
+
 def settings_groups(base: Settings, eff: overrides.Effective) -> list[dict[str, Any]]:
     rows = overrides.describe(base, eff)
+    for r in rows:
+        r["input"] = input_spec(r["key"], base, r["value"])
     return [
         {"key": g, "title": title, "rows": [r for r in rows if r["group"] == g]}
         for g, title in GROUPS.items()
@@ -199,10 +219,10 @@ def changes(conn: psycopg.Connection, limit: int = 100) -> list[dict[str, Any]]:
     return conn.execute(
         """
         (SELECT changed_at AS at, changed_by AS actor, 'setting' AS kind, key AS what,
-                old_value, new_value, note AS detail
+                old_value, new_value, note AS detail, id
            FROM settings_history)
         UNION ALL
-        (SELECT at, actor, 'people' AS kind, action AS what, NULL, NULL, detail::text
+        (SELECT at, actor, 'people' AS kind, action AS what, NULL, NULL, detail::text, NULL
            FROM dashboard_audit WHERE action NOT IN ('sign_in'))
         ORDER BY at DESC LIMIT %s
         """,

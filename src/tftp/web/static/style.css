@@ -41,3 +41,6 @@ td form.inline { margin: 0; }
 input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 code { background: var(--bg); padding: 1px 4px; border-radius: 4px; }
+.notice { color: var(--ok); background: #e9f6ec; border-radius: 6px; padding: 8px 12px; }
+table.settings form.inline { flex-wrap: nowrap; gap: 6px; }
+table.settings td:first-child { width: 30%; }

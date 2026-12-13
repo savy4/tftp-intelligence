@@ -200,7 +200,7 @@ def test_settings_page_shows_dashboard_values(web):
     web.conn.commit()
     sign_in(web, MATT)
     text = web.client.get("/settings").text
-    assert "Breaking: minimum score" in text and "Dashboard (Railway: 85)" in text
+    assert "Breaking: minimum score" in text and "Railway: 85" in text
     assert "score breaking min" in web.client.get("/changes").text
 
 
@@ -285,3 +285,95 @@ def test_authorize_url_uses_pkce(signer):
     assert q["code_challenge_method"] == ["S256"] and q["code_challenge"] == [p.challenge]
     assert q["scope"] == ["openid profile"] and q["client_id"] == ["7000000001"]
     assert p.verifier not in str(q)
+
+
+# --- editing settings (PR 3) ---------------------------------------------------------
+
+
+def editor(web):
+    web.conn.execute(
+        "INSERT INTO dashboard_users (telegram_username, role, added_by) "
+        "VALUES ('jasonr', 'editor', 'test')"
+    )
+    web.conn.commit()
+    sign_in(web, JASON)
+
+
+def test_editor_changes_scoring_and_it_is_logged(web):
+    editor(web)
+    token = csrf(web)
+    r = web.client.post(
+        "/settings/score_breaking_min",
+        data={"value": "80", "note": "too strict", "csrf": token},
+        follow_redirects=False,
+    )
+    assert r.headers["location"] == "/settings?key=score_breaking_min&saved=1#score_breaking_min"
+    assert overrides.load(web.conn) == {"score_breaking_min": 80}
+    h = overrides.history(web.conn)[0]
+    assert (h["changed_by"], h["note"]) == ("@JasonR", "too strict")
+
+
+def test_editor_cannot_change_admin_settings(web):
+    editor(web)
+    token = csrf(web)
+    for key, value in (("budget_x_daily", "0.5"), ("dry_run", "true"), ("database_url", "x")):
+        r = web.client.post(f"/settings/{key}", data={"value": value, "csrf": token})
+        assert r.status_code in (403, 404), key
+    assert overrides.load(web.conn) == {}
+    page = web.client.get("/settings").text
+    assert 'action="/settings/score_high_min"' in page
+    assert 'action="/settings/budget_x_daily"' not in page
+
+
+def test_invalid_values_are_explained_not_saved(web):
+    sign_in(web, MATT)
+    token = csrf(web)
+    r = web.client.post("/settings/budget_anthropic_daily", data={"value": "50", "csrf": token})
+    assert "above the ceiling" in r.text
+    r = web.client.post("/settings/score_high_min", data={"value": "95", "csrf": token})
+    assert "cannot exceed" in r.text
+    assert overrides.load(web.conn) == {}
+
+
+def test_admin_changes_spend_then_resets_and_undoes(web):
+    sign_in(web, MATT)
+    token = csrf(web)
+    web.client.post("/settings/budget_x_daily", data={"value": "0.50", "csrf": token})
+    assert overrides.load(web.conn) == {"budget_x_daily": "0.50"}
+    web.client.post("/settings/budget_x_daily/reset", data={"csrf": token})
+    assert overrides.load(web.conn) == {}
+    change = overrides.history(web.conn)[0]["id"]  # the reset
+    page = web.client.get("/changes").text
+    assert f'action="/changes/{change}/undo"' in page
+    web.client.post(f"/changes/{change}/undo", data={"csrf": token})
+    assert overrides.load(web.conn) == {"budget_x_daily": "0.50"}
+
+
+def test_editing_needs_csrf(web):
+    sign_in(web, MATT)
+    r = web.client.post("/settings/score_high_min", data={"value": "60"})
+    assert r.status_code == 403
+    assert overrides.load(web.conn) == {}
+
+
+def test_model_menu_only_offers_allowed_models(db_url, conn, monkeypatch):
+    s = settings_with(
+        monkeypatch,
+        **WEB_ENV,
+        anthropic_screen_model="claude-haiku-5-5",
+        anthropic_model_choices="claude-haiku-5-5,claude-sonnet-5-5",
+    )
+    oidc = FakeOidc()
+    client = TestClient(
+        create_app(s, oidc=oidc, connect=lambda: db.connect(db_url)),
+        base_url="https://dash.example",
+    )
+    w = SimpleNamespace(client=client, oidc=oidc)
+    sign_in(w, MATT)
+    page = client.get("/settings").text
+    assert '<option value="claude-sonnet-5-5"' in page
+    token = page.split('name="csrf" value="')[1].split('"')[0]
+    r = client.post(
+        "/settings/anthropic_screen_model", data={"value": "claude-opus-5-5", "csrf": token}
+    )
+    assert "not one of the allowed models" in r.text
