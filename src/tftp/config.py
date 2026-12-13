@@ -89,6 +89,17 @@ class Settings(BaseSettings):
     # Bot username (no @) for the "Suggest a fix" button; button hidden when unset.
     telegram_bot_username: str | None = None
 
+    # Staff dashboard (`tftp web`). Sign-in is Log In with Telegram (OpenID Connect):
+    # client ID = the bot's numeric ID, secret from BotFather > Login Widget.
+    dashboard_base_url: str | None = None  # e.g. https://tftp-dashboard.up.railway.app
+    dashboard_session_secret: SecretStr | None = None
+    telegram_login_client_id: str | None = None
+    telegram_login_client_secret: SecretStr | None = None
+    # Telegram user IDs that are always admins (comma-separated). When empty, the
+    # admin chat ID counts (a private chat's ID is the person's user ID).
+    dashboard_admin_telegram_ids: str = ""
+    dashboard_session_hours: int = Field(default=168, ge=1, le=720)
+
     # EFF Atlas of Surveillance reference data (weekly refresh). Its CSV is larger than
     # the 2 MB fetch cap, so it has its own cap; off until Matt approves that exception.
     # Boost records and contracts that tracked X accounts discussed in the past week.
@@ -223,6 +234,32 @@ class Settings(BaseSettings):
 
     def alert_lane_list(self) -> list[str]:
         return [x.strip() for x in self.alert_lanes.split(",") if x.strip()]
+
+    def dashboard_admin_ids(self) -> set[str]:
+        ids = {x.strip() for x in self.dashboard_admin_telegram_ids.split(",") if x.strip()}
+        if not ids and self.telegram_admin_chat_id and self.telegram_admin_chat_id.isdigit():
+            ids = {self.telegram_admin_chat_id}
+        return ids
+
+    def web_problems(self) -> list[str]:
+        """Settings the dashboard needs before it can start."""
+        out = []
+        if not self.database_url:
+            out.append("DATABASE_URL is not set")
+        if not self.dashboard_base_url:
+            out.append("DASHBOARD_BASE_URL is not set")
+        elif not self.dashboard_base_url.startswith(("https://", "http://localhost")):
+            out.append("DASHBOARD_BASE_URL must be https:// (http only for localhost)")
+        secret = self.dashboard_session_secret
+        if not secret or len(secret.get_secret_value()) < 32:
+            out.append("DASHBOARD_SESSION_SECRET must be at least 32 characters")
+        if not self.telegram_login_client_id or not self.telegram_login_client_id.isdigit():
+            out.append("TELEGRAM_LOGIN_CLIENT_ID must be the bot's numeric ID")
+        if not self.telegram_login_client_secret:
+            out.append("TELEGRAM_LOGIN_CLIENT_SECRET is not set")
+        if not self.dashboard_admin_ids():
+            out.append("DASHBOARD_ADMIN_TELEGRAM_IDS (or TELEGRAM_ADMIN_CHAT_ID) is not set")
+        return out
 
     def model_choice_list(self) -> list[str]:
         return [x.strip() for x in self.anthropic_model_choices.split(",") if x.strip()]

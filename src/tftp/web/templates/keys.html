@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Accounts and keys{% endblock %}
+{% block body %}
+<h1>Accounts and keys</h1>
+<p class="muted">Keys and passwords live in Railway variables. This page only shows whether each is set and when it last worked; it never shows the values.</p>
+<table>
+  <thead><tr><th>Account</th><th>Used for</th><th>Status</th><th>Last worked</th><th>Railway variables</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td>{{ r.name }}</td>
+    <td>{{ r.used_for }}</td>
+    <td>{% if r.set %}<span class="ok">Set</span>{% else %}<span class="bad">Missing</span>{% endif %}{% if r.last_error %}<div class="bad small">{{ r.last_error }}</div>{% endif %}</td>
+    <td>{{ r.last_ok | local }}</td>
+    <td class="small">{{ r.variables | join(", ") }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

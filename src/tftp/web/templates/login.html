@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block body %}
+<section class="login">
+  <h1>TFTP Intelligence</h1>
+  <p>Staff dashboard. Sign in with the Telegram account Matt added.</p>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <a class="button" href="/auth/start">Log in with Telegram</a>
+</section>
+{% endblock %}

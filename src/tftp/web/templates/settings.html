@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<h1>Settings</h1>
+<p class="muted">What the feed uses right now. A change takes effect on the next run (within about 5 minutes) and is recorded in the Change log, where it can be undone. "Reset" goes back to the Railway value.</p>
+{% if saved %}<p class="notice">Saved. The next run will use it.</p>{% endif %}
+{% for g in groups %}
+<section>
+  <h2>{{ g.title }}</h2>
+  <table class="settings">
+    <thead><tr><th>Setting</th><th>Value</th><th>From</th><th></th></tr></thead>
+    <tbody>
+    {% for r in g.rows %}
+    <tr id="{{ r.key }}">
+      <td>{{ r.label }}<div class="muted small">{{ r.key | upper }} · {{ "admins" if r.role == "admin" else "editors" }}</div></td>
+      <td>
+        {% if r.editable %}
+        <form method="post" action="/settings/{{ r.key }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ user.csrf }}">
+          {% if r.input.kind == "bool" %}
+            <select name="value"><option value="true" {% if r.value is sameas true %}selected{% endif %}>on</option><option value="false" {% if r.value is sameas false %}selected{% endif %}>off</option></select>
+          {% elif r.input.kind == "choice" %}
+            <select name="value">{% for o in r.input.options %}<option value="{{ o }}" {% if o == r.value %}selected{% endif %}>{{ o }}</option>{% endfor %}</select>
+          {% else %}
+            <input name="value" value="{{ '' if r.value is none else r.value }}" size="14" autocomplete="off">
+          {% endif %}
+          <input name="note" placeholder="Why (optional)" size="16" maxlength="300" autocomplete="off">
+          <button type="submit">Save</button>
+        </form>
+        {% if error and error_key == r.key %}<div class="error small">{{ error }}</div>{% endif %}
+        {% else %}
+          {% if r.value is sameas true %}on{% elif r.value is sameas false %}off{% elif r.value is none %}not set{% else %}{{ r.value }}{% endif %}
+        {% endif %}
+      </td>
+      <td>{% if r.rejected %}<span class="bad">ignored: {{ r.rejected }}</span>{% elif r.overridden %}Dashboard<div class="muted small">Railway: {{ r.env_value }}</div>{% else %}Railway / default{% endif %}</td>
+      <td>{% if r.editable and r.overridden %}
+        <form method="post" action="/settings/{{ r.key }}/reset" class="inline">
+          <input type="hidden" name="csrf" value="{{ user.csrf }}">
+          <button type="submit" class="link">Reset</button>
+        </form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+{% endblock %}

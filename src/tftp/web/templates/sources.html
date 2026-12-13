@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Sources{% endblock %}
+{% block body %}
+<h1>Sources</h1>
+<p class="muted">{{ enabled }} on, {{ failing }} failing, {{ rows | length }} total. Editing comes in a later update; today sources are set in <code>config/sources.yaml</code>.</p>
+<div class="scroll">
+<table>
+  <thead><tr><th>Source</th><th>Type</th><th>On</th><th>Every</th><th>Last success</th><th>Items 24 h</th><th>Alerts 7 d</th><th>Problem</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr class="{{ 'off' if not r.enabled }}{{ ' bad' if r.enabled and r.failure_count }}">
+    <td>{% if r.handle %}@{{ r.handle }}{% else %}{{ r.name }}{% endif %}<div class="muted small">{{ r.key }}</div></td>
+    <td>{{ r.source_type | replace("_", " ") }}</td>
+    <td>{{ "on" if r.enabled else "off" }}</td>
+    <td>{{ r.interval_min }} min</td>
+    <td>{{ r.last_success_at | local }}</td>
+    <td class="num">{{ r.items_24h }}</td>
+    <td class="num">{{ r.alerts_7d }}</td>
+    <td>{% if r.failure_count %}{{ r.failure_count }}× {{ (r.last_error or "")[:120] }}{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

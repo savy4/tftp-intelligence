@@ -117,3 +117,32 @@ redeploy. Every change is logged in `settings_history` and can be undone.
   `tftp settings list`, `tftp settings set KEY VALUE --by NAME`,
   `tftp settings unset KEY --by NAME`, `tftp settings history`,
   `tftp settings undo ID --by NAME`.
+
+## Staff dashboard (second Railway service)
+
+The dashboard is the same image started with `tftp web`. It reads and writes the same
+database. Deploying it needs Matt's go-ahead.
+
+1. **BotFather**: open https://t.me/botfather?startapp, pick @tftp_intelligence_bot,
+   choose **Login Widget**. Add the dashboard origin (e.g. `https://<name>.up.railway.app`)
+   and the exact redirect URI (`https://<name>.up.railway.app/auth/callback`) under
+   Allowed URLs. Copy the **Client ID** and **Client Secret**.
+2. **Railway**: in the same project, **New → GitHub repo** → `savy4/tftp-intelligence`.
+   In the new service's Settings:
+   - **Custom Start Command**: `/app/.venv/bin/tftp web`
+   - No cron schedule; Restart Policy **On Failure**.
+   - **Networking → Generate Domain** (or add a custom domain).
+   - Healthcheck path: `/healthz`.
+3. **Variables** on the dashboard service: `DATABASE_URL` (same as the cron),
+   `DASHBOARD_BASE_URL` (the https domain from step 2), `DASHBOARD_SESSION_SECRET`
+   (48 random characters), `TELEGRAM_LOGIN_CLIENT_ID`, `TELEGRAM_LOGIN_CLIENT_SECRET`,
+   `TELEGRAM_ADMIN_CHAT_ID` (Matt's ID makes him the first admin). To show accurate
+   key status and values, give it the same shared variables as the cron. It never
+   displays secret values.
+4. Sign in at the domain with Telegram. Add staff on the **People** page by Telegram
+   username; each person's numeric Telegram ID is bound at their first sign-in.
+
+Security: sign-in uses Telegram's OpenID Connect (authorization code + PKCE; the ID token's
+signature, issuer, audience, expiry and nonce are checked). Sessions are signed, HttpOnly,
+Secure cookies; every form has a CSRF token; pages send a strict Content-Security-Policy
+and `no-store`. Sign-ins, refused sign-ins and people changes are in the Change log.
