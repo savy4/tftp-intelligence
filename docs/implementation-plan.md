@@ -104,7 +104,7 @@ Estimates, not quotes. All paid features start disabled. Ingesting *all* posts f
 | 5 | Cloud | Railway dispatcher + Supabase; autonomous runs, leases, health report, cost caps verified. In review; see `docs/deploy.md`. |
 | 6 | Pilot | ~2 weeks with staff; measure usefulness, freshness, duplicates, misses, cost. |
 | 7 | Workflow | Sheets registry, Telegram claims/feedback, Jason coordination. |
-| D | Settings dashboard | Plan approved 12 Dec 2026 (Telegram sign-in). PR 1 (#27, merged): settings store + change log read by the cron. PR 2: web app (`tftp web`), Log In with Telegram (OIDC), people and roles, read-only pages. PR 3: edit settings from the Settings page (role-checked, validated, reset, undo from the Change log). Then, editing, sources, deploy; one PR each. |
+| D | Settings dashboard | Plan approved 12 Dec 2026 (Telegram sign-in). PR 1 (#27, merged): settings store + change log read by the cron. PR 2: web app (`tftp web`), Log In with Telegram (OIDC), people and roles, read-only pages. PR 3: edit settings from the Settings page (role-checked, validated, reset, undo from the Change log); merged as #28. PR 4: sources (edit, add RSS/web page with live test, X accounts admin-only) and topic keywords. Then, editing, sources, deploy; one PR each. |
 | 8 | Expansion | More companies/topics, briefs, optional dashboard, draft-only WordPress. |
 
 ### Milestone 1 plan (for approval)

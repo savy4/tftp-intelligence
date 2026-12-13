@@ -12,8 +12,8 @@
 <header class="top">
   <a class="brand" href="/">TFTP Intelligence</a>
   <nav>
-    {% for href, label in [("/", "Overview"), ("/sources", "Sources"), ("/settings", "Settings"), ("/keys", "Accounts and keys"), ("/alerts", "Alerts"), ("/changes", "Change log")] %}
-    <a href="{{ href }}" {% if path == href %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% for href, label in [("/", "Overview"), ("/sources", "Sources"), ("/keywords", "Keywords"), ("/settings", "Settings"), ("/keys", "Accounts and keys"), ("/alerts", "Alerts"), ("/changes", "Change log")] %}
+    <a href="{{ href }}" {% if path == href or (href != "/" and path.startswith(href + "/")) %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
     {% if user.role == "admin" %}<a href="/people" {% if path == "/people" %}aria-current="page"{% endif %}>People</a>{% endif %}
   </nav>

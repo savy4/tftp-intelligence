@@ -16,6 +16,8 @@ from psycopg.rows import dict_row
 from tftp import migrate
 from tftp.config import Settings
 
+pytest_plugins = ["tests.web_support"]
+
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
 

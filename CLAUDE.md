@@ -7,7 +7,8 @@ TFTP Intelligence Engine: a private surveillance-news lead finder for The Free T
 - Work one milestone at a time. Stop and get Matt's approval before starting the next milestone, before any deployment, and before any paid API usage.
 - At each milestone: run tests, report actual results, list changed files and remaining limitations. Never claim success you did not observe.
 - Current state: Milestones 0-5 merged; one test message delivered to the private test channel. Railway + Supabase deployment running since 10 Dec 2026 with `DRY_RUN=true`; `DRY_RUN=false` and each paid switch need his separate go-ahead. First paid X call: account-ID lookup on 10 Dec 2026 ($0.53). X caps $2/day, $25/month; Claude caps $1/day, $20/month.
-- Enabling a source: run `tftp sources test <key>` against the live source first and confirm items, titles and dates look right.
+- Enabling a source: run `tftp sources test <key>` (or the dashboard's Test button) against the live source first and confirm items, titles and dates look right. The dashboard refuses to switch on a source added there until a test found items in the last 7 days.
+- Staff dashboard (`tftp web`): settings, sources and keywords edited there live in the database (`settings_overrides`, `sources.overrides`, `topic_overrides`) and override the env and YAML each run. YAML is the seed; check the dashboard's change log before assuming YAML is what runs.
 
 ## Hard rules
 - No public publishing of any kind. Telegram delivery only to private channels, and only when `DRY_RUN=false` and `NOTIFICATIONS_ENABLED=true` have been approved.
@@ -16,7 +17,7 @@ TFTP Intelligence Engine: a private surveillance-news lead finder for The Free T
 - Automated tests must never call paid or live APIs. Use fixtures and mocks; live tests run only with an explicit flag.
 - Do not integrate with Veliose or the privacy product.
 - Do not hard-code model names or prices. They live in config.
-- Every X account in `config/sources.yaml` stays `enabled: false` until validated and approved by Matt.
+- Every X account in `config/sources.yaml` stays `enabled: false` until validated and approved by Matt. On the dashboard only admins (Matt) can add X accounts, run the paid ID lookup, or switch X sources on.
 
 ## X API rules
 - Activist and watchdog accounts are read as news sources. Ingest all posts from enabled accounts (reposts configurable); the pipeline decides what becomes an alert.

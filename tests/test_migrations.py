@@ -19,6 +19,7 @@ EXPECTED_TABLES = {
     "deliveries",
     "provider_usage",
     "app_settings",
+    "topic_overrides",
     "dashboard_users",
     "dashboard_audit",
     "settings_overrides",

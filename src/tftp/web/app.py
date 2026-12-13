@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from tftp import db, overrides
+from tftp import db, overrides, source_admin
 from tftp.config import Settings
 from tftp.web import auth, data
 
@@ -397,6 +397,215 @@ def create_app(
         for r in rows:
             r["undoable"] = r["kind"] == "setting" and data.can_edit(user, r["what"])
         return page(request, "changes.html", user, rows=rows, error=error)
+
+    # --- sources and keywords ------------------------------------------------------
+
+    def actor(user: dict[str, Any]) -> source_admin.Actor:
+        return source_admin.Actor(user["label"], user["role"])
+
+    def source_page(
+        request: Request,
+        user: dict[str, Any],
+        conn: psycopg.Connection,
+        key: str,
+        error: str | None = None,
+        test: dict[str, Any] | None = None,
+        saved: bool = False,
+    ) -> HTMLResponse:
+        try:
+            row = source_admin.get(conn, key)
+        except source_admin.SourceError as exc:
+            raise HTTPException(404, "Unknown source") from exc
+        eff = data.effective(conn, settings).settings
+        return page(
+            request,
+            "source.html",
+            user,
+            s=row,
+            list_keys=source_admin.list_keys(row),
+            testable=row["source_type"] in source_admin_collectors(),
+            error=error,
+            test=test,
+            saved=saved,
+            x_lookup_ready=eff.x_api_enabled and bool(eff.x_price_user_read),
+            x_price=eff.x_price_user_read,
+        )
+
+    def source_admin_collectors() -> set[str]:
+        from tftp.adapters import COLLECTORS
+
+        return set(COLLECTORS)
+
+    def back_to_source(key: str, error: str | None = None) -> RedirectResponse:
+        q = "?" + urlencode({"error": error[:300]}) if error else "?saved=1"
+        return RedirectResponse(f"/sources/{quote(key)}{q}", status_code=303)
+
+    @app.get("/sources/new", response_class=HTMLResponse)
+    def source_new(
+        request: Request,
+        error: str | None = None,
+        user: dict[str, Any] = Depends(current_user),
+    ) -> HTMLResponse:
+        return page(request, "source_new.html", user, error=error)
+
+    @app.post("/sources/new")
+    def source_create(
+        kind: str = Form(""),
+        source_id: str = Form(""),
+        url: str = Form(""),
+        entity: str = Form(""),
+        interval_min: str = Form("60"),
+        link_pattern: str = Form(""),
+        handle: str = Form(""),
+        csrf: str = Form(""),
+        user: dict[str, Any] = Depends(current_user),
+        conn: psycopg.Connection = Depends(get_conn),
+    ) -> Response:
+        check_csrf(user, csrf)
+        try:
+            if kind == "x_account":
+                key = source_admin.add_x_account(conn, actor(user), handle)
+            else:
+                key = source_admin.add_direct(
+                    conn, actor(user), kind, source_id, url, entity, interval_min, link_pattern
+                )
+        except source_admin.SourceError as exc:
+            conn.rollback()
+            return RedirectResponse(
+                "/sources/new?" + urlencode({"error": str(exc)[:300]}), status_code=303
+            )
+        conn.commit()
+        return back_to_source(key)
+
+    @app.get("/sources/{key:path}", response_class=HTMLResponse)
+    def source_detail(
+        request: Request,
+        key: str,
+        error: str | None = None,
+        saved: str | None = None,
+        user: dict[str, Any] = Depends(current_user),
+        conn: psycopg.Connection = Depends(get_conn),
+    ) -> HTMLResponse:
+        return source_page(request, user, conn, key, error=error, saved=bool(saved))
+
+    @app.post("/sources/{key:path}/fields")
+    def source_fields(
+        key: str,
+        enabled: str = Form(...),
+        interval_min: str = Form(...),
+        priority: str = Form(...),
+        note: str = Form(""),
+        csrf: str = Form(""),
+        user: dict[str, Any] = Depends(current_user),
+        conn: psycopg.Connection = Depends(get_conn),
+    ) -> Response:
+        check_csrf(user, csrf)
+        try:
+            # Off switches and tuning first, so a refused "on" still saves the rest.
+            for field, value in (
+                ("interval_min", interval_min),
+                ("priority", priority),
+                ("note", note),
+                ("enabled", enabled),
+            ):
+                source_admin.edit_field(conn, key, field, value, actor(user))
+        except source_admin.SourceError as exc:
+            conn.commit()
+            return back_to_source(key, str(exc))
+        conn.commit()
+        return back_to_source(key)
+
+    @app.post("/sources/{key:path}/list/{cfg_key}")
+    def source_list(
+        key: str,
+        cfg_key: str,
+        terms: str = Form(""),
+        csrf: str = Form(""),
+        user: dict[str, Any] = Depends(current_user),
+        conn: psycopg.Connection = Depends(get_conn),
+    ) -> Response:
+        check_csrf(user, csrf)
+        try:
+            source_admin.edit_list(conn, key, cfg_key, terms, actor(user))
+        except source_admin.SourceError as exc:
+            conn.rollback()
+            return back_to_source(key, str(exc))
+        conn.commit()
+        return back_to_source(key)
+
+    @app.post("/sources/{key:path}/test", response_class=HTMLResponse)
+    def source_test(
+        request: Request,
+        key: str,
+        csrf: str = Form(""),
+        user: dict[str, Any] = Depends(current_user),
+        conn: psycopg.Connection = Depends(get_conn),
+    ) -> HTMLResponse:
+        check_csrf(user, csrf)
+        if not limiter.allow(f"test:{user['id']}"):
+            return source_page(request, user, conn, key, error="Too many tests; wait a bit.")
+        eff = data.effective(conn, settings).settings
+        try:
+            result = source_admin.run_test(conn, eff, key, actor(user))
+        except source_admin.SourceError as exc:
+            return source_page(request, user, conn, key, error=str(exc))
+        conn.commit()
+        return source_page(request, user, conn, key, test=result)
+
+    @app.post("/sources/{key:path}/lookup")
+    def source_lookup(
+        key: str,
+        csrf: str = Form(""),
+        user: dict[str, Any] = Depends(admin_user),
+        conn: psycopg.Connection = Depends(get_conn),
+    ) -> Response:
+        check_csrf(user, csrf)
+        eff = data.effective(conn, settings).settings
+        try:
+            source_admin.lookup_x_id(conn, eff, key, actor(user))
+        except source_admin.SourceError as exc:
+            conn.commit()  # keep the budget record of a paid attempt
+            return back_to_source(key, str(exc))
+        conn.commit()
+        return back_to_source(key)
+
+    @app.get("/keywords", response_class=HTMLResponse)
+    def keywords(
+        request: Request,
+        error: str | None = None,
+        saved: str | None = None,
+        user: dict[str, Any] = Depends(current_user),
+        conn: psycopg.Connection = Depends(get_conn),
+    ) -> HTMLResponse:
+        return page(
+            request,
+            "keywords.html",
+            user,
+            groups=source_admin.topic_groups(conn),
+            error=error,
+            saved=saved,
+        )
+
+    @app.post("/keywords")
+    def keywords_save(
+        kind: str = Form(""),
+        name: str = Form(""),
+        terms: str = Form(""),
+        weak: str = Form(""),
+        csrf: str = Form(""),
+        user: dict[str, Any] = Depends(current_user),
+        conn: psycopg.Connection = Depends(get_conn),
+    ) -> Response:
+        check_csrf(user, csrf)
+        try:
+            source_admin.edit_topic(conn, actor(user), kind, name, terms, weak == "on")
+        except source_admin.SourceError as exc:
+            conn.rollback()
+            return RedirectResponse(
+                "/keywords?" + urlencode({"error": str(exc)[:300]}), status_code=303
+            )
+        conn.commit()
+        return RedirectResponse(f"/keywords?saved={quote(name)}#{quote(name)}", status_code=303)
 
     # --- people (admins) ---------------------------------------------------------
 

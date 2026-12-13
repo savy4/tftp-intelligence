@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Keywords{% endblock %}
+{% block body %}
+<h1>Keywords</h1>
+<p class="muted">Items must mention a company or a topic phrase before Claude ever sees them (X posts are screened by Claude directly when that setting is on). One phrase per line; matching ignores case and whole words only. Clearing a group switches it off. "Weak" topics alone are not enough to pass.</p>
+{% if error %}<p class="error">{{ error }}</p>{% elif saved %}<p class="notice">Saved {{ saved }}. The next run uses it.</p>{% endif %}
+{% for kind, title in [("entity", "Companies"), ("topic", "Topics")] %}
+<h2>{{ title }}</h2>
+<div class="cards">
+{% for g in groups[kind] %}
+  <section class="card" id="{{ g.name }}">
+    <form method="post" action="/keywords">
+      <input type="hidden" name="csrf" value="{{ user.csrf }}">
+      <input type="hidden" name="kind" value="{{ kind }}">
+      <input type="hidden" name="name" value="{{ g.name }}">
+      <h2>{{ g.name | replace("_", " ") }}{% if not g.terms %} (off){% endif %}</h2>
+      <textarea name="terms" rows="{{ [g.terms | length + 1, 10] | min }}">{{ g.terms | join("\n") }}</textarea>
+      {% if kind == "topic" %}<label class="check"><input type="checkbox" name="weak" {% if g.weak %}checked{% endif %}> weak</label>{% endif %}
+      <p class="muted small">{% if g.edited_by %}Edited by {{ g.edited_by }}, {{ g.edited_at | local }}{% else %}From topics.yaml{% endif %}</p>
+      <button type="submit">Save</button>
+    </form>
+  </section>
+{% endfor %}
+  <section class="card">
+    <form method="post" action="/keywords">
+      <input type="hidden" name="csrf" value="{{ user.csrf }}">
+      <input type="hidden" name="kind" value="{{ kind }}">
+      <h2>New {{ "company" if kind == "entity" else "topic" }}</h2>
+      <input name="name" placeholder="name_with_underscores" required>
+      <textarea name="terms" rows="4" placeholder="one phrase per line"></textarea>
+      <button type="submit">Add</button>
+    </form>
+  </section>
+</div>
+{% endfor %}
+{% endblock %}

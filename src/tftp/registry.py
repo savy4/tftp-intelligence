@@ -1,8 +1,11 @@
 """Source registry: load and validate config/sources.yaml, sync it into the database.
 
-The YAML file is the source of truth for *what* to monitor and whether it is
-enabled. The database owns runtime state (cursors, resolved IDs, failure counts,
-leases), and sync never overwrites that state.
+The YAML file seeds *what* to monitor. Staff can change a source's on/off switch,
+interval, priority, note and list settings (search terms, Legistar cities) from the
+dashboard; those edits live in `sources.overrides` and the sync applies them on top of
+the YAML values. Sources staff add on the dashboard (origin 'dashboard') are never
+retired by the sync. The database owns runtime state (cursors, resolved IDs, failure
+counts, leases), and sync never overwrites that state.
 """
 
 from __future__ import annotations
@@ -253,14 +256,17 @@ ON CONFLICT (key) DO UPDATE SET
     -- never clobber a resolved ID with a null from YAML
     external_id  = COALESCE(EXCLUDED.external_id, sources.external_id),
     group_name   = EXCLUDED.group_name,
-    note         = EXCLUDED.note,
+    -- dashboard edits (sources.overrides) win over the YAML value of the same field
+    note         = COALESCE(sources.overrides->>'note', EXCLUDED.note),
     topics       = EXCLUDED.topics,
     entities     = EXCLUDED.entities,
-    priority     = EXCLUDED.priority,
+    priority     = COALESCE((sources.overrides->>'priority')::smallint, EXCLUDED.priority),
     provenance   = EXCLUDED.provenance,
-    config       = EXCLUDED.config,
-    enabled      = EXCLUDED.enabled,
-    interval_min = EXCLUDED.interval_min,
+    config       = EXCLUDED.config || COALESCE(sources.overrides->'config', '{}'::jsonb),
+    enabled      = COALESCE((sources.overrides->>'enabled')::boolean, EXCLUDED.enabled),
+    interval_min = COALESCE((sources.overrides->>'interval_min')::integer,
+                            EXCLUDED.interval_min),
+    origin       = 'yaml',
     in_registry  = true,
     updated_at   = now()
 RETURNING (xmax = 0) AS inserted
@@ -287,7 +293,7 @@ def sync_registry(conn: psycopg.Connection, registry: Registry) -> SyncResult:
         retired = conn.execute(
             """
             UPDATE sources SET in_registry = false, enabled = false, updated_at = now()
-            WHERE in_registry AND NOT (key = ANY(%s))
+            WHERE in_registry AND origin = 'yaml' AND NOT (key = ANY(%s))
             """,
             (keys,),
         )
