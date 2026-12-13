@@ -29,6 +29,10 @@ app.add_typer(sources_app, name="sources")
 app.add_typer(x_app, name="x")
 app.add_typer(alerts_app, name="alerts")
 app.add_typer(telegram_app, name="telegram")
+settings_app = typer.Typer(
+    no_args_is_help=True, help="Dashboard settings (applied on top of the environment)"
+)
+app.add_typer(settings_app, name="settings")
 
 RegistryPath = Annotated[Path, typer.Option("--file", help="Registry YAML")]
 
@@ -41,6 +45,19 @@ def _settings() -> Settings:
         raise typer.Exit(2) from exc
     configure_logging(settings.log_level, settings.secret_values())
     return settings
+
+
+def _effective(conn: psycopg.Connection, settings: Settings) -> Settings:
+    """Environment settings with the dashboard's values applied on top."""
+    from tftp import overrides
+
+    try:
+        eff = overrides.apply(conn, settings)
+    except psycopg.errors.UndefinedTable:
+        conn.rollback()  # migration 010 not applied yet
+        return settings
+    configure_logging(eff.settings.log_level, eff.settings.secret_values())
+    return eff.settings
 
 
 @config_app.command("validate")
@@ -215,6 +232,7 @@ def dispatch_cmd(
 
     settings = _settings()
     with db.connect(settings.require_database_url()) as conn:
+        settings = _effective(conn, settings)
         summary = dispatch(conn, settings, adapters=ADAPTERS, source_types=source_type)
         processed = None if summary.stopped_for_time else process(conn, settings)
         delivered = _run_outbox(conn, settings)
@@ -336,6 +354,7 @@ def run_cmd() -> None:
     reg = registry.load_registry(registry.DEFAULT_PATH)
     with db.connect(settings.require_database_url()) as conn:
         applied = migrations.migrate(conn)
+        settings = _effective(conn, settings)
         synced = registry.sync_registry(conn, reg)
         summary = dispatch(conn, settings, adapters=ADAPTERS)
         processed = None if summary.stopped_for_time else process(conn, settings)
@@ -386,6 +405,7 @@ def process_cmd(
 
     settings = _settings()
     with db.connect(settings.require_database_url()) as conn:
+        settings = _effective(conn, settings)
         _echo_process(process(conn, settings, limit=limit))
 
 
@@ -396,6 +416,7 @@ def usage_cmd() -> None:
 
     settings = _settings()
     with db.connect(settings.require_database_url()) as conn:
+        settings = _effective(conn, settings)
         for provider in ("x", "anthropic"):
             today, month = budget.spent(conn, provider)
             caps = budget.caps_for(provider, settings)
@@ -458,6 +479,7 @@ def alerts_deliver() -> None:
     """Queue alerts for assessed events and deliver them (respects all safety switches)."""
     settings = _settings()
     with db.connect(settings.require_database_url()) as conn:
+        settings = _effective(conn, settings)
         typer.echo(_run_outbox(conn, settings))
 
 
@@ -575,6 +597,7 @@ def health(
     """Basic health: database reachable, migrations current, source status."""
     settings = _settings()
     with db.connect(settings.require_database_url()) as conn:
+        settings = _effective(conn, settings)
         if report:
             from tftp.adapters.base import utcnow
             from tftp.health import build_report
@@ -603,3 +626,96 @@ def health(
 
 if __name__ == "__main__":
     app()
+
+
+By = Annotated[str, typer.Option("--by", help="Who is making the change (for the log)")]
+
+
+@settings_app.command("list")
+def settings_list(
+    group: Annotated[str | None, typer.Option(help="Only this group")] = None,
+) -> None:
+    """Every adjustable setting: effective value, and where it comes from."""
+    from tftp import overrides
+
+    base = _settings()
+    with db.connect(base.require_database_url()) as conn:
+        eff = overrides.resolve(base, overrides.load(conn))
+    for row in overrides.describe(base, eff):
+        if group and row["group"] != group:
+            continue
+        where = "dashboard" if row["overridden"] else "env/default"
+        extra = f"  (env: {row['env_value']})" if row["overridden"] else ""
+        bad = f"  REJECTED: {row['rejected']}" if row["rejected"] else ""
+        typer.echo(
+            f"[{row['group']}/{row['role']}] {row['key']} = {row['value']} [{where}]{extra}{bad}"
+        )
+
+
+@settings_app.command("set")
+def settings_set(
+    key: str,
+    value: str,
+    by: By,
+    note: Annotated[str | None, typer.Option(help="Why")] = None,
+) -> None:
+    """Save a dashboard value; the next run uses it."""
+    from tftp import overrides
+
+    base = _settings()
+    with db.connect(base.require_database_url()) as conn:
+        try:
+            saved = overrides.set_value(conn, base, key, value, by, note)
+        except overrides.SettingError as exc:
+            typer.secho(str(exc), fg="red", err=True)
+            raise typer.Exit(2) from exc
+    typer.echo(f"{key} = {overrides.to_json(key, saved)}")
+
+
+@settings_app.command("unset")
+def settings_unset(key: str, by: By) -> None:
+    """Remove a dashboard value; the Railway/default value applies again."""
+    from tftp import overrides
+
+    base = _settings()
+    with db.connect(base.require_database_url()) as conn:
+        try:
+            removed = overrides.unset(conn, base, key, by)
+        except overrides.SettingError as exc:
+            typer.secho(str(exc), fg="red", err=True)
+            raise typer.Exit(2) from exc
+    typer.echo(f"{key}: back to env/default" if removed else f"{key}: no dashboard value")
+
+
+@settings_app.command("history")
+def settings_history(
+    limit: Annotated[int, typer.Option(help="How many changes")] = 30,
+) -> None:
+    """The change log, newest first."""
+    from tftp import overrides
+
+    base = _settings()
+    with db.connect(base.require_database_url()) as conn:
+        rows = overrides.history(conn, limit)
+    for r in rows:
+        new = "(removed)" if r["new_value"] is None else r["new_value"]
+        old = "(env/default)" if r["old_value"] is None else r["old_value"]
+        typer.echo(
+            f"#{r['id']} {r['changed_at']:%Y-%m-%d %H:%M} {r['changed_by']}: "
+            f"{r['key']} {old} -> {new}" + (f"  ({r['note']})" if r["note"] else "")
+        )
+
+
+@settings_app.command("undo")
+def settings_undo(change_id: int, by: By) -> None:
+    """Put a setting back to what it was before a change in the history."""
+    from tftp import overrides
+
+    base = _settings()
+    with db.connect(base.require_database_url()) as conn:
+        try:
+            overrides.undo(conn, base, change_id, by)
+        except overrides.SettingError as exc:
+            typer.secho(str(exc), fg="red", err=True)
+            raise typer.Exit(2) from exc
+    typer.echo(f"Undid change #{change_id}")

@@ -119,6 +119,20 @@ class Settings(BaseSettings):
     budget_x_monthly: Decimal = Decimal("30.00")
     budget_anthropic_daily: Decimal = Decimal("1.00")
     budget_anthropic_monthly: Decimal = Decimal("20.00")
+    # Ceilings the dashboard can never raise a cap above. Unset = the cap set here in
+    # the environment, so raising a cap past its Railway value needs a Railway change.
+    budget_ceiling_x_daily: Decimal | None = None
+    budget_ceiling_x_monthly: Decimal | None = None
+    budget_ceiling_anthropic_daily: Decimal | None = None
+    budget_ceiling_anthropic_monthly: Decimal | None = None
+    # Comma-separated Claude model IDs the dashboard may choose from. Empty = the
+    # dashboard cannot change models.
+    anthropic_model_choices: str = ""
+
+    # Scoring thresholds (total out of 100; evidence out of 20)
+    score_breaking_min: int = Field(default=85, ge=0, le=100)
+    score_high_min: int = Field(default=70, ge=0, le=100)
+    score_breaking_min_evidence: int = Field(default=12, ge=0, le=20)
 
     # Schedules (minutes)
     interval_rapid_min: int = Field(default=15, ge=5)
@@ -201,12 +215,17 @@ class Settings(BaseSettings):
                 "DATABASE_URL points at Supabase's transaction pooler (port 6543); use the "
                 "session pooler (port 5432), which keeps session locks and prepared statements"
             )
+        if self.score_high_min > self.score_breaking_min:
+            out.append("SCORE_HIGH_MIN cannot exceed SCORE_BREAKING_MIN")
         if self.breaking_window_hours > self.standard_window_hours:
             out.append("BREAKING_WINDOW_HOURS cannot exceed STANDARD_WINDOW_HOURS")
         return out
 
     def alert_lane_list(self) -> list[str]:
         return [x.strip() for x in self.alert_lanes.split(",") if x.strip()]
+
+    def model_choice_list(self) -> list[str]:
+        return [x.strip() for x in self.anthropic_model_choices.split(",") if x.strip()]
 
     def delivery_chat_id(self) -> str | None:
         if self.telegram_channel == "production":

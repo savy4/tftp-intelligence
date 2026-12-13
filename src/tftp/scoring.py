@@ -103,17 +103,40 @@ def clamp_scores(raw: dict[str, int], freshness: Freshness) -> Scores:
     )
 
 
-def lane(scores: Scores, freshness: Freshness, investigative: bool = False) -> str:
+@dataclass(frozen=True)
+class Thresholds:
+    """Lane cut-offs; adjustable in settings (SCORE_* / the dashboard)."""
+
+    breaking_min: int = BREAKING_MIN
+    high_min: int = HIGH_MIN
+    breaking_min_evidence: int = BREAKING_MIN_EVIDENCE
+
+    @classmethod
+    def from_settings(cls, settings: Any) -> Thresholds:
+        return cls(
+            breaking_min=settings.score_breaking_min,
+            high_min=settings.score_high_min,
+            breaking_min_evidence=settings.score_breaking_min_evidence,
+        )
+
+
+def lane(
+    scores: Scores,
+    freshness: Freshness,
+    investigative: bool = False,
+    thresholds: Thresholds | None = None,
+) -> str:
     """Choose the alert lane. Only breaking-eligible freshness can ever be 'breaking'."""
+    t = thresholds or Thresholds()
     total = scores.total
     if (
         freshness is Freshness.BREAKING_ELIGIBLE
-        and total >= BREAKING_MIN
-        and scores.evidence >= BREAKING_MIN_EVIDENCE
+        and total >= t.breaking_min
+        and scores.evidence >= t.breaking_min_evidence
     ):
         return "breaking"
     fresh_enough = freshness in (Freshness.BREAKING_ELIGIBLE, Freshness.STANDARD)
-    if fresh_enough and total >= HIGH_MIN:
+    if fresh_enough and total >= t.high_min:
         return "high_priority"
     if investigative and scores.evidence >= 12 and scores.novelty >= 12:
         # Older evidence can still be a genuinely new disclosure worth digging into.

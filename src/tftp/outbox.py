@@ -27,6 +27,7 @@ import psycopg
 from tftp import telegram
 from tftp.alerts import LANE_ORDER, esc
 from tftp.config import Settings
+from tftp.overrides import rejected_notice_key
 
 log = logging.getLogger(__name__)
 
@@ -316,6 +317,13 @@ def admin_notices(
                 f"source {row['key']} failing ({row['failure_count']}x): "
                 f"{(row['last_error'] or '')[:120]}"
             )
+    for row in conn.execute(
+        "SELECT key, value #>> '{}' AS reason FROM app_settings "
+        "WHERE key LIKE 'settings_rejected:%%' ORDER BY key"
+    ).fetchall():
+        name = row["key"].split(":", 1)[1]
+        if _claim_notice(conn, rejected_notice_key(name, row["reason"])):
+            items.append(f"dashboard setting {name} ignored, Railway value used: {row['reason']}")
     conn.commit()
     if not items:
         return []
