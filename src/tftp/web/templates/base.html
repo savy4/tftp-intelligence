@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{% block title %}TFTP Intelligence{% endblock %} · Dashboard</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+{% if user %}
+<header class="top">
+  <a class="brand" href="/">TFTP Intelligence</a>
+  <nav>
+    {% for href, label in [("/", "Overview"), ("/sources", "Sources"), ("/settings", "Settings"), ("/keys", "Accounts and keys"), ("/alerts", "Alerts"), ("/changes", "Change log")] %}
+    <a href="{{ href }}" {% if path == href %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    {% if user.role == "admin" %}<a href="/people" {% if path == "/people" %}aria-current="page"{% endif %}>People</a>{% endif %}
+  </nav>
+  <form method="post" action="/logout" class="who">
+    <span>{{ user.label }} · {{ user.role }}</span>
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <button type="submit" class="link">Sign out</button>
+  </form>
+</header>
+{% endif %}
+<main>
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>

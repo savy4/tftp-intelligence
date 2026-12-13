@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block body %}
+<h1>Overview</h1>
+<div class="cards">
+  <section class="card">
+    <h2>Last run</h2>
+    {% if o.last_run %}
+    <p class="big">{{ o.last_run.at | local }}</p>
+    <p class="muted">{{ o.last_run.ok }} sources OK, {{ o.last_run.failed }} failed, {{ o.last_run.processed }} items processed</p>
+    {% else %}<p class="big">No run yet</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Delivery</h2>
+    <p class="big">{% if o.paused %}Paused{% elif o.mode == "live" %}Live{% elif o.mode == "dry_run" %}Dry run{% else %}Off{% endif %}</p>
+    <p class="muted">{{ o.channel | capitalize }} channel</p>
+  </section>
+  {% for s in o.spend %}
+  <section class="card">
+    <h2>{{ s.provider }} spend</h2>
+    <p class="big">${{ "%.2f" | format(s.today) }} <span class="muted">of ${{ "%.2f" | format(s.daily) }} today</span></p>
+    <meter min="0" max="100" low="70" high="90" optimum="0" value="{{ s.daily_pct }}"></meter>
+    <p class="muted">${{ "%.2f" | format(s.month) }} of ${{ "%.2f" | format(s.monthly) }} this month</p>
+    <meter min="0" max="100" low="70" high="90" optimum="0" value="{{ s.monthly_pct }}"></meter>
+  </section>
+  {% endfor %}
+</div>
+
+<h2>Paid features</h2>
+<ul class="chips">
+{% for name, on in o.paid.items() %}<li class="{{ 'on' if on else 'off' }}">{{ name }}: {{ "on" if on else "off" }}</li>{% endfor %}
+</ul>
+<h2>Claude models</h2>
+<ul class="chips">
+{% for name, model in o.models.items() %}<li>{{ name }}: {{ model or "not set" }}</li>{% endfor %}
+</ul>
+
+<h2>Problems</h2>
+{% if o.problems or rejected %}
+<ul class="problems">
+  {% for p in o.problems %}<li>{{ p }}</li>{% endfor %}
+  {% for key, reason in rejected.items() %}<li>Dashboard setting {{ key }} ignored: {{ reason }}</li>{% endfor %}
+</ul>
+{% else %}<p>No problems found.</p>{% endif %}
+{% endblock %}

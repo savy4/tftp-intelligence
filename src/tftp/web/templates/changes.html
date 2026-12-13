@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Change log{% endblock %}
+{% block body %}
+<h1>Change log</h1>
+<table>
+  <thead><tr><th>When</th><th>Who</th><th>What</th><th>Change</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td>{{ r.at | local }}</td>
+    <td>{{ r.actor }}</td>
+    <td>{{ r.what | replace("_", " ") }}</td>
+    <td>{% if r.kind == "setting" %}{{ "Railway/default" if r.old_value is none else r.old_value }} → {{ "Railway/default" if r.new_value is none else r.new_value }}{% if r.detail %} <span class="muted">({{ r.detail }})</span>{% endif %}{% else %}<span class="muted small">{{ r.detail }}</span>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="4">No changes yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

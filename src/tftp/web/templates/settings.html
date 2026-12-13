@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<h1>Settings</h1>
+<p class="muted">What the feed uses right now. "Dashboard" means a staff change overrides the Railway value. Editing comes in the next update.</p>
+{% for g in groups %}
+<section>
+  <h2>{{ g.title }}</h2>
+  <table>
+    <thead><tr><th>Setting</th><th>Value</th><th>From</th><th>Who can change</th></tr></thead>
+    <tbody>
+    {% for r in g.rows %}
+    <tr>
+      <td>{{ r.label }}<div class="muted small">{{ r.key | upper }}</div></td>
+      <td>{% if r.value is sameas true %}on{% elif r.value is sameas false %}off{% elif r.value is none %}not set{% else %}{{ r.value }}{% endif %}</td>
+      <td>{% if r.rejected %}<span class="bad">ignored: {{ r.rejected }}</span>{% elif r.overridden %}Dashboard (Railway: {{ r.env_value }}){% else %}Railway / default{% endif %}</td>
+      <td>{{ "Admins" if r.role == "admin" else "Editors" }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+{% endblock %}

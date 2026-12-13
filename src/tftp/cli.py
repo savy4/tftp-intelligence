@@ -719,3 +719,31 @@ def settings_undo(change_id: int, by: By) -> None:
             typer.secho(str(exc), fg="red", err=True)
             raise typer.Exit(2) from exc
     typer.echo(f"Undid change #{change_id}")
+
+
+@app.command("web")
+def web_cmd(
+    port: Annotated[int, typer.Option(envvar="PORT", help="Port to listen on")] = 8000,
+    host: Annotated[str, typer.Option(help="Interface to bind")] = "0.0.0.0",  # noqa: S104
+) -> None:
+    """Run the staff dashboard (a long-running web service, separate from the cron)."""
+    import uvicorn
+
+    from tftp.web.app import create_app
+
+    settings = _settings()
+    problems = settings.web_problems()
+    if problems:
+        typer.secho("Dashboard not configured:\n  " + "\n  ".join(problems), fg="red", err=True)
+        raise typer.Exit(2)
+    with db.connect(settings.require_database_url()) as conn:
+        migrations.migrate(conn)
+    uvicorn.run(
+        create_app(settings),
+        host=host,
+        port=port,
+        proxy_headers=True,
+        forwarded_allow_ips="*",  # Railway's proxy sets X-Forwarded-For
+        server_header=False,
+        log_level=settings.log_level.lower(),
+    )
