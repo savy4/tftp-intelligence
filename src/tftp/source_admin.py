@@ -293,6 +293,44 @@ def lookup_x_id(conn: psycopg.Connection, settings: Settings, key: str, actor: A
     return info["id"]
 
 
+def fetch_x_names(
+    conn: psycopg.Connection, settings: Settings, actor: Actor
+) -> list[tuple[str, str | None, str]]:
+    """Paid batched X lookup that names every X account still shown as its @handle.
+
+    Costs about X_PRICE_USER_READ per account found, within the X budget. A name typed
+    on the dashboard is never replaced. Returns (key, name or None, message) rows.
+    """
+    from tftp.adapters import x
+
+    if not actor.admin:
+        raise SourceError("only admins can run paid X lookups")
+    rows = conn.execute(
+        "SELECT id, key, handle, name, overrides FROM sources "
+        "WHERE source_type = 'x_account' AND in_registry AND NOT (overrides ? 'name') "
+        "AND name = '@' || handle ORDER BY handle"
+    ).fetchall()
+    if not rows:
+        return []
+    found = x.resolve_user_ids(conn, settings, [r["handle"] for r in rows])
+    out: list[tuple[str, str | None, str]] = []
+    for r in rows:
+        info = found.get(r["handle"].lower()) or {}
+        name = (info.get("name") or "")[:80]
+        if len(name) < 2:
+            out.append((r["key"], None, info.get("error") or "no name returned"))
+            continue
+        overrides = dict(r["overrides"] or {})
+        overrides["name"] = name
+        conn.execute(
+            "UPDATE sources SET name = %s, overrides = %s::jsonb, updated_at = now() WHERE id = %s",
+            (name, json.dumps(overrides), r["id"]),
+        )
+        _log(conn, f"source:{r['key']}:name", r["name"], name, actor, "X display name lookup")
+        out.append((r["key"], name, "ok"))
+    return out
+
+
 def run_test(
     conn: psycopg.Connection, settings: Settings, key: str, actor: Actor
 ) -> dict[str, Any]:

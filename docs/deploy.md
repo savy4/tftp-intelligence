@@ -94,7 +94,7 @@ Alerts sent before feedback was on get buttons added automatically. Review it wi
    channel.
 3. Claude: `ANTHROPIC_API_KEY`, the `ANTHROPIC_*` model and price settings, budget caps,
    then `AI_ANALYSIS_ENABLED=true`.
-4. X: bearer token and prices, run `tftp x resolve-ids --yes`, enable approved accounts
+4. X: bearer token and prices, run `tftp x resolve-ids --yes`, enable approved accounts. Optional: `tftp x names --yes` gives each account its X display name on the dashboard (about 1 cent per account)
    in `config/sources.yaml`, then `X_API_ENABLED=true`.
 
 To stop alerts at any time, run `tftp alerts pause`, or set `NOTIFICATIONS_ENABLED=false`

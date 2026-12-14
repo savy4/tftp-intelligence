@@ -474,6 +474,38 @@ def x_resolve_ids(
         conn.commit()
 
 
+@x_app.command("names")
+def x_names(
+    yes: Annotated[bool, typer.Option("--yes", help="Confirm the paid lookup")] = False,
+) -> None:
+    """Name X accounts on the dashboard with their X display names (paid, one batch).
+
+    Costs about X_PRICE_USER_READ per account. Skips accounts already named on the
+    dashboard. Names are stored as dashboard edits, so they show in the change log.
+    """
+    from tftp import source_admin
+
+    settings = _settings()
+    with db.connect(settings.require_database_url()) as conn:
+        todo = conn.execute(
+            "SELECT count(*) AS n FROM sources WHERE source_type = 'x_account' AND in_registry "
+            "AND NOT (overrides ? 'name') AND name = '@' || handle"
+        ).fetchone()["n"]
+        if not todo:
+            typer.echo("Every X account already has a name.")
+            return
+        price = settings.x_price_user_read
+        cost = f", est. ${todo * price:.2f}" if price is not None else ""
+        typer.echo(f"{todo} accounts to name{cost}")
+        if not yes:
+            typer.echo("Re-run with --yes to make the paid lookup.")
+            raise typer.Exit(1)
+        actor = source_admin.Actor("cli (x names)", "admin")
+        for key, name, msg in source_admin.fetch_x_names(conn, settings, actor):
+            typer.echo(f"ok      {key} -> {name}" if name else f"MISSING {key}: {msg}")
+        conn.commit()
+
+
 @alerts_app.command("deliver")
 def alerts_deliver() -> None:
     """Queue alerts for assessed events and deliver them (respects all safety switches)."""
