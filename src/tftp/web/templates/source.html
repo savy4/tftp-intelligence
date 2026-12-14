@@ -17,7 +17,7 @@
         <input type="hidden" name="csrf" value="{{ user.csrf }}">
         <button type="submit">Look up ID (paid, about ${{ "%.3f" | format(x_price) }})</button>
       </form>
-      {% else %}<p class="muted small">X lookups are off on the dashboard (needs X_API_ENABLED and X prices).</p>{% endif %}
+      {% else %}<p class="muted small">X lookups need X_API_ENABLED, the X prices and X_API_BEARER_TOKEN on the dashboard service.</p>{% endif %}
     {% endif %}
   </section>
   {% endif %}

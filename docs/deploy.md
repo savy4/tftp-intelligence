@@ -133,12 +133,18 @@ database. Deploying it needs Matt's go-ahead.
    - No cron schedule; Restart Policy **On Failure**.
    - **Networking → Generate Domain** (or add a custom domain).
    - Healthcheck path: `/healthz`.
-3. **Variables** on the dashboard service: `DATABASE_URL` (same as the cron),
-   `DASHBOARD_BASE_URL` (the https domain from step 2), `DASHBOARD_SESSION_SECRET`
-   (48 random characters), `TELEGRAM_LOGIN_CLIENT_ID`, `TELEGRAM_LOGIN_CLIENT_SECRET`,
-   `TELEGRAM_ADMIN_CHAT_ID` (Matt's ID makes him the first admin). To show accurate
-   key status and values, give it the same shared variables as the cron. It never
-   displays secret values.
+3. **Variables** on the dashboard service (only these; it reads every other setting from
+   the cron's last run, saved in `app_settings.cron_env`, which holds values and, for
+   secrets, only whether they are set):
+   - `DATABASE_URL`: `${{tftp-intelligence.DATABASE_URL}}` (Railway reference)
+   - `TELEGRAM_ADMIN_CHAT_ID`: `${{tftp-intelligence.TELEGRAM_ADMIN_CHAT_ID}}` (Matt
+     becomes the first admin)
+   - `DASHBOARD_BASE_URL`: the https domain from step 2
+   - `DASHBOARD_SESSION_SECRET`: 48 random characters
+   - `TELEGRAM_LOGIN_CLIENT_ID`, `TELEGRAM_LOGIN_CLIENT_SECRET`: from step 1
+   - Optional, only for the Test and X ID buttons: reference `X_API_BEARER_TOKEN`,
+     `SAM_GOV_API_KEY`, `SEC_EDGAR_USER_AGENT`, `MUCKROCK_USERNAME`, `MUCKROCK_PASSWORD`
+     the same way. Without them those buttons say what's missing.
 4. Sign in at the domain with Telegram. Add staff on the **People** page by Telegram
    username; each person's numeric Telegram ID is bound at their first sign-in.
 

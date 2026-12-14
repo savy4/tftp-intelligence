@@ -283,8 +283,9 @@ def create_app(
         user: dict[str, Any] = Depends(current_user),
         conn: psycopg.Connection = Depends(get_conn),
     ) -> HTMLResponse:
-        eff = data.effective(conn, settings)
-        groups = data.settings_groups(settings, eff)
+        cron = data.base(conn, settings)
+        eff = overrides.resolve(cron, overrides.load(conn))
+        groups = data.settings_groups(cron, eff)
         for g in groups:
             for r in g["rows"]:
                 r["editable"] = data.can_edit(user, r["key"])
@@ -321,7 +322,12 @@ def create_app(
         editable_or_403(user, key)
         try:
             overrides.set_value(
-                conn, settings, key, value, user["label"], note.strip()[:300] or None
+                conn,
+                data.base(conn, settings),
+                key,
+                value,
+                user["label"],
+                note.strip()[:300] or None,
             )
         except overrides.SettingError as exc:
             conn.rollback()
@@ -339,7 +345,9 @@ def create_app(
         check_csrf(user, csrf)
         editable_or_403(user, key)
         try:
-            overrides.unset(conn, settings, key, user["label"], "back to Railway value")
+            overrides.unset(
+                conn, data.base(conn, settings), key, user["label"], "back to Railway value"
+            )
         except overrides.SettingError as exc:
             conn.rollback()
             return back_to_settings(key=key, error=str(exc)[:300])
@@ -361,7 +369,7 @@ def create_app(
             raise HTTPException(404, "Unknown change")
         editable_or_403(user, row["key"])
         try:
-            overrides.undo(conn, settings, change_id, user["label"])
+            overrides.undo(conn, data.base(conn, settings), change_id, user["label"])
         except overrides.SettingError as exc:
             conn.rollback()
             return RedirectResponse(
@@ -376,7 +384,9 @@ def create_app(
         user: dict[str, Any] = Depends(current_user),
         conn: psycopg.Connection = Depends(get_conn),
     ) -> HTMLResponse:
-        return page(request, "keys.html", user, rows=data.credentials(conn, settings))
+        return page(
+            request, "keys.html", user, rows=data.credentials(conn, data.base(conn, settings))
+        )
 
     @app.get("/alerts", response_class=HTMLResponse)
     def alerts(
@@ -416,7 +426,7 @@ def create_app(
             row = source_admin.get(conn, key)
         except source_admin.SourceError as exc:
             raise HTTPException(404, "Unknown source") from exc
-        eff = data.effective(conn, settings).settings
+        eff = overrides.without_placeholders(data.effective(conn, settings).settings)
         return page(
             request,
             "source.html",
@@ -427,7 +437,9 @@ def create_app(
             error=error,
             test=test,
             saved=saved,
-            x_lookup_ready=eff.x_api_enabled and bool(eff.x_price_user_read),
+            x_lookup_ready=bool(
+                eff.x_api_enabled and eff.x_price_user_read and eff.x_api_bearer_token
+            ),
             x_price=eff.x_price_user_read,
         )
 
@@ -544,7 +556,7 @@ def create_app(
         check_csrf(user, csrf)
         if not limiter.allow(f"test:{user['id']}"):
             return source_page(request, user, conn, key, error="Too many tests; wait a bit.")
-        eff = data.effective(conn, settings).settings
+        eff = overrides.without_placeholders(data.effective(conn, settings).settings)
         try:
             result = source_admin.run_test(conn, eff, key, actor(user))
         except source_admin.SourceError as exc:
@@ -560,7 +572,7 @@ def create_app(
         conn: psycopg.Connection = Depends(get_conn),
     ) -> Response:
         check_csrf(user, csrf)
-        eff = data.effective(conn, settings).settings
+        eff = overrides.without_placeholders(data.effective(conn, settings).settings)
         try:
             source_admin.lookup_x_id(conn, eff, key, actor(user))
         except source_admin.SourceError as exc:

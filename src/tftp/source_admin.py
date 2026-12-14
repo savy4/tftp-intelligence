@@ -264,6 +264,8 @@ def lookup_x_id(conn: psycopg.Connection, settings: Settings, key: str, actor: A
         raise SourceError("not an X account")
     if row["external_id"]:
         return row["external_id"]
+    if not settings.x_api_bearer_token:
+        raise SourceError("add X_API_BEARER_TOKEN to the dashboard service to look up IDs")
     try:
         found = x.resolve_user_ids(conn, settings, [row["handle"]])
     except AdapterSkippedError as exc:
