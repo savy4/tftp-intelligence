@@ -1,28 +1,32 @@
-<!doctype html>
+{% from "_icons.html" import icon %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
 <title>{% block title %}TFTP Intelligence{% endblock %} · Dashboard</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body class="{{ 'app' if user else 'bare' }}">
 {% if user %}
-<header class="top">
-  <a class="brand" href="/">TFTP Intelligence</a>
-  <nav>
-    {% for href, label in [("/", "Overview"), ("/sources", "Sources"), ("/keywords", "Keywords"), ("/settings", "Settings"), ("/keys", "Accounts and keys"), ("/alerts", "Alerts"), ("/changes", "Change log")] %}
-    <a href="{{ href }}" {% if path == href or (href != "/" and path.startswith(href + "/")) %}aria-current="page"{% endif %}>{{ label }}</a>
+<aside class="sidebar">
+  <a class="brand" href="/">{{ icon("logo", "icon brand-mark") }}<span><strong>TFTP</strong> Intelligence</span></a>
+  <nav aria-label="Main">
+    {% set items = [("/", "Overview", "overview"), ("/sources", "Sources", "sources"), ("/keywords", "Keywords", "keywords"), ("/settings", "Settings", "settings"), ("/keys", "Accounts and keys", "keys"), ("/alerts", "Alerts", "alerts"), ("/changes", "Change log", "changes")] %}
+    {% if user.role == "admin" %}{% set items = items + [("/people", "People", "people")] %}{% endif %}
+    <p class="nav-label">Workspace</p>
+    {% for href, label, ic in items %}
+    <a href="{{ href }}" {% if path == href or (href != "/" and path.startswith(href + "/")) %}aria-current="page"{% endif %}>{{ icon(ic) }}<span>{{ label }}</span></a>
     {% endfor %}
-    {% if user.role == "admin" %}<a href="/people" {% if path == "/people" %}aria-current="page"{% endif %}>People</a>{% endif %}
   </nav>
   <form method="post" action="/logout" class="who">
-    <span>{{ user.label }} · {{ user.role }}</span>
+    <span class="avatar" aria-hidden="true">{{ (user.label | replace("@", ""))[:1] | upper }}</span>
+    <span class="who-text">{{ user.label }} · {{ user.role }}</span>
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
-    <button type="submit" class="link">Sign out</button>
+    <button type="submit" class="icon-button" title="Sign out" aria-label="Sign out">{{ icon("logout") }}<span class="sr">Sign out</span></button>
   </form>
-</header>
+</aside>
 {% endif %}
 <main>
 {% block body %}{% endblock %}

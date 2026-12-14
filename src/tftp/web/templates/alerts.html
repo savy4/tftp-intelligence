@@ -1,26 +1,33 @@
 {% extends "base.html" %}
 {% block title %}Alerts{% endblock %}
 {% block body %}
-<h1>Recent alerts</h1>
+<header class="page-head">
+  <div>
+    <h1>Recent alerts</h1>
+    <p class="sub">The latest alerts and how staff rated them in Telegram.</p>
+  </div>
+</header>
+<section class="card flush">
 <div class="scroll">
-<table>
-  <thead><tr><th>When</th><th>Alert</th><th>Lane</th><th>Score</th><th>Status</th><th>👍</th><th>👎</th><th>Knew</th><th>Comments</th></tr></thead>
+<table class="data">
+  <thead><tr><th>When</th><th>Alert</th><th>Lane</th><th class="num">Score</th><th>Status</th><th class="num" title="Good">👍</th><th class="num" title="Not useful">👎</th><th class="num">Knew</th><th class="num">Comments</th></tr></thead>
   <tbody>
   {% for r in rows %}
   <tr>
-    <td>{{ (r.sent_at or r.created_at) | local }}</td>
-    <td>{{ r.title }}<div class="muted small">{{ r.public_id }}</div></td>
-    <td>{{ (r.lane or "") | replace("_", " ") }}</td>
-    <td class="num">{{ r.score if r.score is not none }}</td>
+    <td class="nowrap">{{ (r.sent_at or r.created_at) | local }}</td>
+    <td class="title-cell">{{ r.title }}<div class="muted small mono">{{ r.public_id }}</div></td>
+    <td>{% if r.lane %}<span class="tag lane-{{ r.lane }}">{{ r.lane | replace("_", " ") }}</span>{% endif %}</td>
+    <td class="num strong">{{ r.score if r.score is not none }}</td>
     <td>{{ r.status }}</td>
     <td class="num">{{ r.good }}</td>
     <td class="num">{{ r.not_useful }}</td>
     <td class="num">{{ r.already_knew }}</td>
     <td class="num">{{ r.comments }}</td>
   </tr>
-  {% else %}<tr><td colspan="9">No alerts yet.</td></tr>
+  {% else %}<tr><td colspan="9" class="empty">No alerts yet.</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
+</section>
 {% endblock %}

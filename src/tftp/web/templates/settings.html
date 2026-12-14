@@ -1,47 +1,59 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, pill %}
 {% block title %}Settings{% endblock %}
 {% block body %}
-<h1>Settings</h1>
-<p class="muted">What the feed uses right now. A change takes effect on the next run (within about 5 minutes) and is recorded in the Change log, where it can be undone. "Reset" goes back to the Railway value.</p>
-{% if saved %}<p class="notice">Saved. The next run will use it.</p>{% endif %}
+<header class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p class="sub">What the feed uses right now. A change takes effect on the next run (within about 5 minutes) and is recorded in the Change log, where it can be undone. "Reset" goes back to the Railway value.</p>
+  </div>
+</header>
+{% if saved %}<p class="notice">{{ icon("ok", "icon sm") }}Saved. The next run will use it.</p>{% endif %}
+{% if groups | length > 1 %}
+<nav class="jump" aria-label="Setting groups">{% for g in groups %}<a href="#group-{{ loop.index }}">{{ g.title }}</a>{% endfor %}</nav>
+{% endif %}
 {% for g in groups %}
-<section>
-  <h2>{{ g.title }}</h2>
-  <table class="settings">
-    <thead><tr><th>Setting</th><th>Value</th><th>From</th><th></th></tr></thead>
-    <tbody>
+<section class="card flush" id="group-{{ loop.index }}">
+  <div class="card-head pad"><h2>{{ g.title }}</h2></div>
+  <div class="settings-list">
     {% for r in g.rows %}
-    <tr id="{{ r.key }}">
-      <td>{{ r.label }}<div class="muted small">{{ r.key | upper }} · {{ "admins" if r.role == "admin" else "editors" }}</div></td>
-      <td>
+    <div class="setting" id="{{ r.key }}">
+      <div class="setting-label">
+        <p class="setting-name">{{ r.label }}</p>
+        <p class="setting-key"><span class="mono">{{ r.key | upper }}</span> · {{ "admins" if r.role == "admin" else "editors" }}</p>
+      </div>
+      <div class="setting-value">
         {% if r.editable %}
-        <form method="post" action="/settings/{{ r.key }}" class="inline">
+        <form method="post" action="/settings/{{ r.key }}" class="setting-form">
           <input type="hidden" name="csrf" value="{{ user.csrf }}">
           {% if r.input.kind == "bool" %}
             <select name="value"><option value="true" {% if r.value is sameas true %}selected{% endif %}>on</option><option value="false" {% if r.value is sameas false %}selected{% endif %}>off</option></select>
           {% elif r.input.kind == "choice" %}
             <select name="value">{% for o in r.input.options %}<option value="{{ o }}" {% if o == r.value %}selected{% endif %}>{{ o }}</option>{% endfor %}</select>
           {% else %}
-            <input name="value" value="{{ '' if r.value is none else r.value }}" size="14" autocomplete="off">
+            <input name="value" value="{{ '' if r.value is none else r.value }}" autocomplete="off" class="value-input">
           {% endif %}
-          <input name="note" placeholder="Why (optional)" size="16" maxlength="300" autocomplete="off">
+          <input name="note" placeholder="Why (optional)" maxlength="300" autocomplete="off" class="note-input">
           <button type="submit">Save</button>
         </form>
-        {% if error and error_key == r.key %}<div class="error small">{{ error }}</div>{% endif %}
+        {% if error and error_key == r.key %}<p class="error small">{{ icon("bad", "icon sm") }}{{ error }}</p>{% endif %}
         {% else %}
-          {% if r.value is sameas true %}on{% elif r.value is sameas false %}off{% elif r.value is none %}not set{% else %}{{ r.value }}{% endif %}
+          <span class="readonly">{% if r.value is sameas true %}on{% elif r.value is sameas false %}off{% elif r.value is none %}not set{% else %}{{ r.value }}{% endif %}</span>
         {% endif %}
-      </td>
-      <td>{% if r.rejected %}<span class="bad">ignored: {{ r.rejected }}</span>{% elif r.overridden %}Dashboard<div class="muted small">Railway: {{ r.env_value }}</div>{% else %}Railway / default{% endif %}</td>
-      <td>{% if r.editable and r.overridden %}
-        <form method="post" action="/settings/{{ r.key }}/reset" class="inline">
-          <input type="hidden" name="csrf" value="{{ user.csrf }}">
-          <button type="submit" class="link">Reset</button>
-        </form>{% endif %}</td>
-    </tr>
+      </div>
+      <div class="setting-source">
+        {% if r.rejected %}{{ pill("bad", "ignored: " ~ r.rejected) }}
+        {% elif r.overridden %}<span class="tag tag-accent">Dashboard</span><span class="muted small">Railway: {{ r.env_value }}</span>
+          {% if r.editable %}
+          <form method="post" action="/settings/{{ r.key }}/reset">
+            <input type="hidden" name="csrf" value="{{ user.csrf }}">
+            <button type="submit" class="link">Reset</button>
+          </form>{% endif %}
+        {% else %}<span class="tag">Railway / default</span>{% endif %}
+      </div>
+    </div>
     {% endfor %}
-    </tbody>
-  </table>
+  </div>
 </section>
 {% endfor %}
 {% endblock %}

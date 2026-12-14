@@ -469,6 +469,7 @@ def create_app(
         interval_min: str = Form("60"),
         link_pattern: str = Form(""),
         handle: str = Form(""),
+        display_name: str = Form(""),
         csrf: str = Form(""),
         user: dict[str, Any] = Depends(current_user),
         conn: psycopg.Connection = Depends(get_conn),
@@ -479,7 +480,15 @@ def create_app(
                 key = source_admin.add_x_account(conn, actor(user), handle)
             else:
                 key = source_admin.add_direct(
-                    conn, actor(user), kind, source_id, url, entity, interval_min, link_pattern
+                    conn,
+                    actor(user),
+                    kind,
+                    source_id,
+                    url,
+                    entity,
+                    interval_min,
+                    link_pattern,
+                    display_name,
                 )
         except source_admin.SourceError as exc:
             conn.rollback()
@@ -507,12 +516,15 @@ def create_app(
         interval_min: str = Form(...),
         priority: str = Form(...),
         note: str = Form(""),
+        name: str = Form(""),
         csrf: str = Form(""),
         user: dict[str, Any] = Depends(current_user),
         conn: psycopg.Connection = Depends(get_conn),
     ) -> Response:
         check_csrf(user, csrf)
         try:
+            if name.strip():  # blank keeps the current display name
+                source_admin.edit_field(conn, key, "name", name, actor(user))
             # Off switches and tuning first, so a refused "on" still saves the rest.
             for field, value in (
                 ("interval_min", interval_min),

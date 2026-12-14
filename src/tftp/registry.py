@@ -43,6 +43,7 @@ class _Base(BaseModel):
 
 class XAccount(_Base):
     handle: str
+    name: str | None = None  # display name on the dashboard; the handle when unset
     url: str | None = None
     group: str
     note: str = ""
@@ -80,6 +81,7 @@ class XAccount(_Base):
 
 class XSearch(_Base):
     id: str
+    name: str | None = None
     query: str
     enabled: bool = False
     interval_min: int = Field(default=180, ge=5)
@@ -119,6 +121,7 @@ class DirectSource(_Base):
     model_config = ConfigDict(extra="allow")  # adapter-specific settings go to `config`
 
     id: str
+    name: str | None = None  # plain-English display name; the id when unset
     type: DirectType
     url: str | None = None
     entity: str | None = None
@@ -186,7 +189,7 @@ def source_row(src: XAccount | XSearch | DirectSource) -> dict[str, Any]:
         return {
             "key": src.key,
             "source_type": "x_account",
-            "name": f"@{src.handle}",
+            "name": src.name or f"@{src.handle}",
             "url": src.url or f"https://x.com/{src.handle}",
             "handle": src.handle,
             "query": None,
@@ -205,7 +208,7 @@ def source_row(src: XAccount | XSearch | DirectSource) -> dict[str, Any]:
         return {
             "key": src.key,
             "source_type": "x_search",
-            "name": f"X search: {src.id}",
+            "name": src.name or f"X search: {src.id}",
             "url": None,
             "handle": None,
             "query": src.query,
@@ -223,7 +226,7 @@ def source_row(src: XAccount | XSearch | DirectSource) -> dict[str, Any]:
     return {
         "key": src.key,
         "source_type": src.type,
-        "name": src.id,
+        "name": src.name or src.id,
         "url": src.url,
         "handle": None,
         "query": None,
@@ -249,7 +252,7 @@ VALUES (%(key)s, %(source_type)s, %(name)s, %(url)s, %(handle)s, %(query)s, %(ex
         %(config)s, %(enabled)s, %(interval_min)s, true)
 ON CONFLICT (key) DO UPDATE SET
     source_type  = EXCLUDED.source_type,
-    name         = EXCLUDED.name,
+    name         = COALESCE(sources.overrides->>'name', EXCLUDED.name),
     url          = EXCLUDED.url,
     handle       = EXCLUDED.handle,
     query        = EXCLUDED.query,

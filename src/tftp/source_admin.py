@@ -28,7 +28,7 @@ from tftp.config import Settings
 from tftp.dates import classify_freshness
 from tftp.net import ResponseTooLargeError, UnsafeURLError
 
-FIELDS = ("enabled", "interval_min", "priority", "note")
+FIELDS = ("enabled", "interval_min", "priority", "note", "name")
 DASHBOARD_TYPES = ("rss", "webpage")
 TEST_VALID_DAYS = 7
 MAX_TERMS = 300
@@ -102,6 +102,10 @@ def parse_field(field: str, raw: str) -> Any:
         return int(raw)
     if field == "note":
         return raw[:300]
+    if field == "name":
+        if not 2 <= len(raw) <= 80:
+            raise SourceError("display name must be 2 to 80 characters")
+        return raw
     raise SourceError(f"{field} can't be changed here")
 
 
@@ -178,6 +182,7 @@ def add_direct(
     entity: str = "",
     interval_min: str = "60",
     link_pattern: str = "",
+    display_name: str = "",
 ) -> str:
     """Add an RSS feed or web page, switched off until a test finds items."""
     if source_type not in DASHBOARD_TYPES:
@@ -191,6 +196,7 @@ def add_direct(
         raise SourceError("enter a full http(s) address, e.g. https://example.org/feed")
     # Public-address checks happen on every fetch (tftp.net), including the test.
     interval = parse_field("interval_min", interval_min)
+    name = parse_field("name", display_name) if display_name.strip() else source_id
     config: dict[str, Any] = {}
     if source_type == "webpage":
         if not link_pattern.strip():
@@ -213,7 +219,7 @@ def add_direct(
             (
                 key,
                 source_type,
-                source_id,
+                name,
                 url,
                 [entity] if entity else [],
                 json.dumps(config),

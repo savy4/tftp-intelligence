@@ -52,12 +52,31 @@ def overview(conn: psycopg.Connection, settings: Settings, now: datetime) -> dic
             }
         )
     report = build_report(conn, settings, now)
+    counts = conn.execute(
+        """
+        SELECT count(*) FILTER (WHERE enabled) AS enabled,
+               count(*) FILTER (WHERE enabled AND failure_count > 0) AS failing,
+               count(*) AS total
+        FROM sources WHERE in_registry
+        """
+    ).fetchone()
+    sent = conn.execute(
+        """
+        SELECT count(*) FILTER (WHERE sent_at > %s - interval '24 hours') AS day,
+               count(*) FILTER (WHERE sent_at > %s - interval '7 days') AS week
+        FROM alerts WHERE status = 'sent'
+        """,
+        (now, now),
+    ).fetchone()
     return {
         "last_run": last["value"] if last else None,
         "mode": mode(settings),
         "channel": settings.telegram_channel,
         "paused": is_paused(conn),
         "spend": spend,
+        "sources": dict(counts) if counts else {"enabled": 0, "failing": 0, "total": 0},
+        "sent": dict(sent) if sent else {"day": 0, "week": 0},
+        "recent": alerts(conn, limit=6),
         "problems": report.problems,
         "paid": {
             "X": settings.x_api_enabled,

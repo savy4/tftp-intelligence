@@ -46,6 +46,27 @@ def test_dashboard_edits_survive_the_yaml_sync(synced):
     assert "source:legistar_api:legistar_councils:clients" in hist
 
 
+def test_display_names_come_from_yaml_and_dashboard_edits_stick(synced):
+    conn = synced
+    assert _src(conn, "rss:eff_updates")["name"] == "Electronic Frontier Foundation"
+    assert _src(conn, "x:bennjordan")["name"] == "@bennjordan"  # no YAML name: the handle
+    sa.edit_field(conn, "rss:eff_updates", "name", "  EFF updates  ", EDITOR)
+    with pytest.raises(sa.SourceError, match="display name"):
+        sa.edit_field(conn, "rss:media_404", "name", "x", EDITOR)
+    conn.commit()
+    sync_registry(conn, load_registry())
+    assert _src(conn, "rss:eff_updates")["name"] == "EFF updates"
+    key = sa.add_direct(
+        conn,
+        EDITOR,
+        "rss",
+        "eff_deeplinks",
+        "https://www.eff.org/rss/deeplinks.xml",
+        display_name="EFF Deeplinks",
+    )
+    assert _src(conn, key)["name"] == "EFF Deeplinks"
+
+
 def test_x_accounts_need_admin_and_an_id_to_turn_on(synced):
     conn = synced
     key = conn.execute(
@@ -167,7 +188,9 @@ def test_web_source_pages_and_edits(web):
     web.conn.commit()
     sign_in(web, MATT)
     token = csrf(web)
-    assert 'href="/sources/legistar_api%3Alegistar_councils"' in web.client.get("/sources").text
+    listing = web.client.get("/sources").text
+    assert 'href="/sources/legistar_api%3Alegistar_councils"' in listing
+    assert "Electronic Frontier Foundation" in listing and "rss:eff_updates" in listing
     page = web.client.get("/sources/legistar_api:legistar_councils")
     assert page.status_code == 200 and "seattle" in page.text and "Test now" in page.text
     r = web.client.post(

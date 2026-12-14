@@ -40,6 +40,9 @@ def test_configured_admin_signs_in(web):
     assert "HttpOnly" in cookie and "Secure" in cookie and "samesite=lax" in cookie.lower()
     page = web.client.get("/")
     assert page.status_code == 200 and "@matt · admin" in page.text
+    # Redesigned overview: sidebar nav, KPI tiles, no inline styles (CSP blocks them).
+    assert 'class="sidebar"' in page.text and "Sources on" in page.text
+    assert "Recent alerts" in page.text and "style=" not in page.text
     row = web.conn.execute("SELECT role, telegram_user_id FROM dashboard_users").fetchone()
     assert row == {"role": "admin", "telegram_user_id": "631000001"}
 
