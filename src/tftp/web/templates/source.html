@@ -5,8 +5,8 @@
 <a class="back" href="/sources">{{ icon("back", "icon sm") }}Sources</a>
 <header class="page-head">
   <div>
-    <h1>{% if s.handle %}@{{ s.handle }}{% else %}{{ s.name }}{% endif %}</h1>
-    <p class="sub"><span class="mono">{{ s.key }}</span> · {{ s.source_type | replace("_", " ") }}{% if s.origin == "dashboard" %} · added on the dashboard{% endif %}</p>
+    <h1>{{ s.name }}</h1>
+    <p class="sub"><span class="mono">{% if s.handle and s.name != "@" ~ s.handle %}@{{ s.handle }} · {% endif %}{{ s.key }}</span> · {{ s.source_type | replace("_", " ") }}{% if s.origin == "dashboard" %} · added on the dashboard{% endif %}</p>
     {% if s.url %}<p class="sub"><a href="{{ s.url }}" rel="noreferrer noopener" target="_blank">{{ s.url }} {{ icon("external", "icon xs") }}</a></p>{% endif %}
   </div>
   <div class="head-actions">{% if not s.enabled %}{{ pill("off", "Off") }}{% elif s.failure_count %}{{ pill("bad", "Failing") }}{% else %}{{ pill("ok", "On") }}{% endif %}</div>
@@ -34,6 +34,7 @@
   <div class="card-head"><h2>{{ icon("settings") }}Settings</h2></div>
   <form method="post" action="/sources/{{ s.key | urlencode }}/fields" class="form-grid">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <label class="wide">Display name <input name="name" value="{{ s.name }}" maxlength="80"></label>
     <label>On or off <select name="enabled"><option value="true" {% if s.enabled %}selected{% endif %}>on</option><option value="false" {% if not s.enabled %}selected{% endif %}>off</option></select></label>
     <label>Check every (minutes) <input name="interval_min" value="{{ s.interval_min }}" inputmode="numeric"></label>
     <label>Priority (0-100) <input name="priority" value="{{ s.priority }}" inputmode="numeric"></label>

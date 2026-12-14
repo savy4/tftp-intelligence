@@ -16,7 +16,7 @@
   <tbody>
   {% for r in rows %}
   <tr class="{{ 'off' if not r.enabled }}">
-    <td><a class="row-link" href="/sources/{{ r.key | urlencode }}">{% if r.handle %}@{{ r.handle }}{% else %}{{ r.name }}{% endif %}</a><div class="muted small mono">{{ r.key }}</div></td>
+    <td><a class="row-link" href="/sources/{{ r.key | urlencode }}">{{ r.name }}</a><div class="muted small mono">{% if r.handle and r.name != "@" ~ r.handle %}@{{ r.handle }} · {% endif %}{{ r.key }}</div></td>
     <td><span class="tag">{{ r.source_type | replace("_", " ") }}</span></td>
     <td>{% if not r.enabled %}{{ pill("off", "off") }}{% elif r.failure_count %}{{ pill("bad", "failing") }}{% else %}{{ pill("ok", "on") }}{% endif %}</td>
     <td class="num nowrap">{{ r.interval_min }} min</td>

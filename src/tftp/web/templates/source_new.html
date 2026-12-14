@@ -17,6 +17,7 @@
   <form method="post" action="/sources/new" class="form-grid">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
     <input type="hidden" name="kind" value="rss">
+    <label class="wide">Display name <input name="display_name" placeholder="EFF Deeplinks blog" maxlength="80"></label>
     <label>Short name <input name="source_id" placeholder="eff_deeplinks" required></label>
     <label>Check every (min) <input name="interval_min" value="60" inputmode="numeric"></label>
     <label class="wide">Feed address <input name="url" type="url" placeholder="https://example.org/feed" required></label>
@@ -30,6 +31,7 @@
   <form method="post" action="/sources/new" class="form-grid">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
     <input type="hidden" name="kind" value="webpage">
+    <label class="wide">Display name <input name="display_name" placeholder="Vendor newsroom" maxlength="80"></label>
     <label>Short name <input name="source_id" placeholder="vendor_newsroom" required></label>
     <label>Check every (min) <input name="interval_min" value="60" inputmode="numeric"></label>
     <label class="wide">Page address <input name="url" type="url" placeholder="https://example.com/news" required></label>
