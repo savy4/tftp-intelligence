@@ -23,7 +23,7 @@ from tftp import ai, budget, events, scoring
 from tftp.adapters.base import utcnow
 from tftp.config import Settings
 from tftp.dates import Freshness, classify_freshness, council_freshness
-from tftp.screening import Screen, Screener, default_screener
+from tftp.screening import Screen, Screener, screener_for
 
 # Sources whose items are leads, never breaking news (a finished records request is
 # a story to dig into, not a story happening now).
@@ -133,7 +133,7 @@ def process(
     screener: Screener | None = None,
     now: datetime | None = None,
 ) -> ProcessSummary:
-    screener = screener or default_screener()
+    screener = screener or screener_for(conn)
     now = now or utcnow()
     summary = ProcessSummary()
     ai_available = settings.ai_analysis_enabled

@@ -44,3 +44,9 @@ code { background: var(--bg); padding: 1px 4px; border-radius: 4px; }
 .notice { color: var(--ok); background: #e9f6ec; border-radius: 6px; padding: 8px 12px; }
 table.settings form.inline { flex-wrap: nowrap; gap: 6px; }
 table.settings td:first-child { width: 30%; }
+textarea { font: inherit; width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.card textarea, .card input[name="name"] { margin: 6px 0; width: 100%; }
+label.check { flex-direction: row; align-items: center; gap: 6px; }
+.button.small { padding: 6px 12px; }
+a { color: var(--accent); }
+main > form > textarea { max-width: 520px; display: block; }

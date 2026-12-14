@@ -146,3 +146,18 @@ Security: sign-in uses Telegram's OpenID Connect (authorization code + PKCE; the
 signature, issuer, audience, expiry and nonce are checked). Sessions are signed, HttpOnly,
 Secure cookies; every form has a CSRF token; pages send a strict Content-Security-Policy
 and `no-store`. Sign-ins, refused sign-ins and people changes are in the Change log.
+
+## Sources and keywords from the dashboard
+
+- **Sources page → a source**: switch on/off, check interval, priority, note, and its
+  list settings (search terms, Legistar cities, USAspending recipients...). Edits are kept
+  in `sources.overrides` and re-applied after the YAML sync on every run.
+- **Add a source**: RSS feeds and web pages (any staff), X accounts (admins). New ones
+  start off. RSS/web sources switch on only after the Test button found items within
+  7 days. X accounts need the paid ID lookup (about one cent, inside the X budget).
+- **Test**: fetches live through the same safe fetcher as the job (public addresses
+  only, size and time limits) and shows titles, dates and freshness; nothing is stored.
+- **Keywords**: company and topic phrase groups from `topics.yaml`, edited per group
+  (`topic_overrides`). Clearing a group switches it off. The job's free keyword screen
+  uses the edited lists on the next run.
+- Everything lands in the Change log.

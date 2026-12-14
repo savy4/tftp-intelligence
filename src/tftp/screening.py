@@ -6,7 +6,9 @@ import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
+import psycopg
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -69,3 +71,39 @@ def load_topics(path: Path = DEFAULT_PATH) -> TopicConfig:
 @lru_cache(maxsize=1)
 def default_screener() -> Screener:
     return Screener(load_topics())
+
+
+def apply_overrides(base: TopicConfig, rows: list[dict[str, Any]]) -> TopicConfig:
+    """topics.yaml with the dashboard's keyword groups on top (empty list = group off)."""
+    entities = dict(base.entities)
+    topics = dict(base.topics)
+    weak = set(base.weak_topics)
+    for r in rows:
+        terms = list(r["terms"])
+        if r["kind"] == "entity":
+            entities[r["name"]] = terms
+        else:
+            topics[r["name"]] = terms
+            (weak.add if r["weak"] else weak.discard)(r["name"])
+    entities = {k: v for k, v in entities.items() if v}
+    topics = {k: v for k, v in topics.items() if v}
+    return TopicConfig(
+        version=base.version,
+        entities=entities,
+        topics=topics,
+        weak_topics=sorted(w for w in weak if w in topics),
+    )
+
+
+def screener_for(conn: Any) -> Screener:
+    """The screener the pipeline uses: YAML plus dashboard keyword edits."""
+    try:
+        rows = conn.execute(
+            "SELECT kind, name, terms, weak FROM topic_overrides ORDER BY kind, name"
+        ).fetchall()
+    except psycopg.errors.UndefinedTable:  # before migration 012
+        conn.rollback()
+        return default_screener()
+    if not rows:
+        return default_screener()
+    return Screener(apply_overrides(default_screener().config, rows))
