@@ -225,8 +225,105 @@ def resolve(base: Settings, stored: dict[str, Any]) -> Effective:
     return Effective(_build(base, accepted), accepted, rejected)
 
 
-def apply(conn: psycopg.Connection, base: Settings) -> Effective:
-    """For the cron: load, resolve, and record any rejected values for an admin notice."""
+# --- the cron's environment, shared with the dashboard --------------------------------
+#
+# The dashboard runs as its own service with only a few variables of its own. Each run
+# the cron saves its environment's adjustable values (never secrets; for secrets only
+# whether they are set), and the dashboard validates and displays against that.
+
+SNAPSHOT_KEY = "cron_env"
+_SNAPSHOT_EXTRA = (
+    "budget_ceiling_x_daily",
+    "budget_ceiling_x_monthly",
+    "budget_ceiling_anthropic_daily",
+    "budget_ceiling_anthropic_monthly",
+    "anthropic_model_choices",
+)
+# Present-or-not only: secrets, plus IDs and logins the validation rules ask for.
+_PRESENCE = (
+    "telegram_test_channel_id",
+    "telegram_prod_channel_id",
+    "telegram_admin_chat_id",
+    "telegram_discussion_group_id",
+    "muckrock_username",
+    "sec_edgar_user_agent",
+)
+PLACEHOLDER = "set-in-railway"
+
+
+def _is_secret_field(name: str) -> bool:
+    return "SecretStr" in str(Settings.model_fields[name].annotation)
+
+
+def snapshot(base: Settings) -> dict[str, Any]:
+    values = {n: to_json(n, getattr(base, n)) for n in (*TUNABLE, *_SNAPSHOT_EXTRA)}
+    present = sorted(
+        n
+        for n in Settings.model_fields
+        if (_is_secret_field(n) or n in _PRESENCE) and getattr(base, n)
+    )
+    return {"values": values, "present": present}
+
+
+def save_snapshot(conn: psycopg.Connection, base: Settings) -> None:
+    conn.execute(
+        """
+        INSERT INTO app_settings (key, value) VALUES (%s, %s::jsonb)
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+        WHERE app_settings.value IS DISTINCT FROM EXCLUDED.value
+        """,
+        (SNAPSHOT_KEY, json.dumps(snapshot(base))),
+    )
+
+
+def from_snapshot(own: Settings, snap: dict[str, Any] | None) -> Settings:
+    """The dashboard's view of the cron's environment (its own secrets stay real).
+
+    A secret the cron has but the dashboard doesn't becomes a placeholder, so the
+    validation rules see it as set; the dashboard never uses it for a call.
+    """
+    if not snap:
+        return own
+    data = {name: getattr(own, name) for name in Settings.model_fields}
+    for name, raw in (snap.get("values") or {}).items():
+        if name in Settings.model_fields:
+            try:
+                data[name] = _adapter(name).validate_python(raw)
+            except ValidationError:
+                continue
+    for name in snap.get("present") or []:
+        if name in Settings.model_fields and not data.get(name):
+            data[name] = PLACEHOLDER
+    try:
+        return Settings(_env_file=None, **data)  # type: ignore[call-arg]
+    except ValidationError:
+        log.warning("settings.snapshot_invalid")
+        return own
+
+
+def cron_base(conn: psycopg.Connection, own: Settings) -> Settings:
+    row = conn.execute("SELECT value FROM app_settings WHERE key = %s", (SNAPSHOT_KEY,)).fetchone()
+    return from_snapshot(own, row["value"] if row else None)
+
+
+def is_placeholder(value: Any) -> bool:
+    raw = value.get_secret_value() if hasattr(value, "get_secret_value") else value
+    return raw == PLACEHOLDER
+
+
+def without_placeholders(settings: Settings) -> Settings:
+    """For live calls from the dashboard: unknown secrets become unset, not fake."""
+    blank = {n: None for n in Settings.model_fields if is_placeholder(getattr(settings, n))}
+    return settings.model_copy(update=blank) if blank else settings
+
+
+def apply(conn: psycopg.Connection, base: Settings, save_env: bool = False) -> Effective:
+    """For the cron: load, resolve, and record any rejected values for an admin notice.
+
+    Only the scheduled job passes save_env (a laptop's CLI must not replace the snapshot).
+    """
+    if save_env:
+        save_snapshot(conn, base)
     eff = resolve(base, load(conn))
     conn.execute("DELETE FROM app_settings WHERE key LIKE 'settings_rejected:%%'")
     for name, reason in eff.rejected.items():

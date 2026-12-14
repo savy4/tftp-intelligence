@@ -23,8 +23,13 @@ GROUPS = {
 }
 
 
-def effective(conn: psycopg.Connection, base: Settings) -> overrides.Effective:
-    return overrides.resolve(base, overrides.load(conn))
+def base(conn: psycopg.Connection, own: Settings) -> Settings:
+    """The feed's Railway settings, as the cron last saw them (see overrides.snapshot)."""
+    return overrides.cron_base(conn, own)
+
+
+def effective(conn: psycopg.Connection, own: Settings) -> overrides.Effective:
+    return overrides.resolve(base(conn, own), overrides.load(conn))
 
 
 def overview(conn: psycopg.Connection, settings: Settings, now: datetime) -> dict[str, Any]:

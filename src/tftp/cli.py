@@ -47,12 +47,12 @@ def _settings() -> Settings:
     return settings
 
 
-def _effective(conn: psycopg.Connection, settings: Settings) -> Settings:
+def _effective(conn: psycopg.Connection, settings: Settings, save_env: bool = False) -> Settings:
     """Environment settings with the dashboard's values applied on top."""
     from tftp import overrides
 
     try:
-        eff = overrides.apply(conn, settings)
+        eff = overrides.apply(conn, settings, save_env=save_env)
     except psycopg.errors.UndefinedTable:
         conn.rollback()  # migration 010 not applied yet
         return settings
@@ -354,7 +354,7 @@ def run_cmd() -> None:
     reg = registry.load_registry(registry.DEFAULT_PATH)
     with db.connect(settings.require_database_url()) as conn:
         applied = migrations.migrate(conn)
-        settings = _effective(conn, settings)
+        settings = _effective(conn, settings, save_env=True)  # the dashboard reads this
         synced = registry.sync_registry(conn, reg)
         summary = dispatch(conn, settings, adapters=ADAPTERS)
         processed = None if summary.stopped_for_time else process(conn, settings)

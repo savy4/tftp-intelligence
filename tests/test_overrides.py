@@ -189,3 +189,43 @@ def test_describe_lists_every_tunable(settings):
 def test_settings_default_thresholds_match_scoring():
     s = Settings(_env_file=None)
     assert Thresholds.from_settings(s) == Thresholds()
+
+
+# --- the cron's environment snapshot for the dashboard -------------------------------
+
+
+def test_snapshot_carries_values_and_secret_presence_only(conn, monkeypatch):
+    cron = settings_with(
+        monkeypatch,
+        **AI_ENV,
+        ai_analysis_enabled="true",
+        budget_x_daily="2.00",
+        anthropic_model_choices="claude-haiku-5-5,claude-sonnet-5-5",
+    )
+    overrides.apply(conn, cron, save_env=True)
+    raw = conn.execute(
+        "SELECT value::text AS v FROM app_settings WHERE key = 'cron_env'"
+    ).fetchone()["v"]
+    assert AI_ENV["anthropic_api_key"] not in raw
+    assert "anthropic_api_key" in raw  # presence only
+    # The dashboard service has none of those variables.
+    for k in [*AI_ENV, "ai_analysis_enabled", "budget_x_daily", "anthropic_model_choices"]:
+        monkeypatch.delenv(k.upper(), raising=False)
+    own = Settings(_env_file=None)
+    base = overrides.cron_base(conn, own)
+    assert base.ai_analysis_enabled and base.budget_x_daily == Decimal("2.00")
+    assert overrides.is_placeholder(base.anthropic_api_key)
+    assert base.model_choice_list() == ["claude-haiku-5-5", "claude-sonnet-5-5"]
+    # Validation now matches the cron: raising past the cron's cap is refused.
+    with pytest.raises(overrides.SettingError, match="ceiling"):
+        overrides.set_value(conn, base, "budget_x_daily", "3", "matt")
+    overrides.set_value(conn, base, "anthropic_analysis_model", "claude-haiku-5-5", "matt")
+    # Live calls never see the placeholder.
+    assert overrides.without_placeholders(base).anthropic_api_key is None
+
+
+def test_cli_runs_do_not_replace_the_snapshot(conn, settings):
+    overrides.apply(conn, settings)
+    row = conn.execute("SELECT 1 FROM app_settings WHERE key = 'cron_env'").fetchone()
+    assert row is None
+    assert overrides.cron_base(conn, settings) is settings
