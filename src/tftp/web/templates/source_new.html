@@ -1,42 +1,55 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Add a source{% endblock %}
 {% block body %}
-<p><a href="/sources">← Sources</a></p>
-<h1>Add a source</h1>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
-<p class="muted">New sources start switched off. Test one from its page, check the titles and dates, then switch it on.</p>
+<a class="back" href="/sources">{{ icon("back", "icon sm") }}Sources</a>
+<header class="page-head">
+  <div>
+    <h1>Add a source</h1>
+    <p class="sub">New sources start switched off. Test one from its page, check the titles and dates, then switch it on.</p>
+  </div>
+</header>
+{% if error %}<p class="error">{{ icon("bad", "icon sm") }}{{ error }}</p>{% endif %}
 
-<h2>RSS feed</h2>
-<form method="post" action="/sources/new" class="inline">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <input type="hidden" name="kind" value="rss">
-  <label>Short name <input name="source_id" placeholder="eff_deeplinks" required size="16"></label>
-  <label>Feed address <input name="url" type="url" placeholder="https://example.org/feed" required size="36"></label>
-  <label>Company (optional) <input name="entity" placeholder="flock" size="10"></label>
-  <label>Check every (min) <input name="interval_min" value="60" size="5"></label>
-  <button type="submit">Add RSS feed</button>
-</form>
+<div class="grid-2">
+<section class="card">
+  <div class="card-head"><h2>{{ icon("sources") }}RSS feed</h2></div>
+  <form method="post" action="/sources/new" class="form-grid">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <input type="hidden" name="kind" value="rss">
+    <label>Short name <input name="source_id" placeholder="eff_deeplinks" required></label>
+    <label>Check every (min) <input name="interval_min" value="60" inputmode="numeric"></label>
+    <label class="wide">Feed address <input name="url" type="url" placeholder="https://example.org/feed" required></label>
+    <label>Company (optional) <input name="entity" placeholder="flock"></label>
+    <div class="form-actions"><button type="submit" class="primary">Add RSS feed</button></div>
+  </form>
+</section>
 
-<h2>Web page (news list without a feed)</h2>
-<form method="post" action="/sources/new" class="inline">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <input type="hidden" name="kind" value="webpage">
-  <label>Short name <input name="source_id" placeholder="vendor_newsroom" required size="16"></label>
-  <label>Page address <input name="url" type="url" placeholder="https://example.com/news" required size="30"></label>
-  <label>Article link pattern <input name="link_pattern" placeholder="example\.com/news/" required size="18"></label>
-  <label>Company (optional) <input name="entity" size="10"></label>
-  <label>Check every (min) <input name="interval_min" value="60" size="5"></label>
-  <button type="submit">Add web page</button>
-</form>
+<section class="card">
+  <div class="card-head"><h2>{{ icon("overview") }}Web page <span class="muted small">news list without a feed</span></h2></div>
+  <form method="post" action="/sources/new" class="form-grid">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <input type="hidden" name="kind" value="webpage">
+    <label>Short name <input name="source_id" placeholder="vendor_newsroom" required></label>
+    <label>Check every (min) <input name="interval_min" value="60" inputmode="numeric"></label>
+    <label class="wide">Page address <input name="url" type="url" placeholder="https://example.com/news" required></label>
+    <label>Article link pattern <input name="link_pattern" placeholder="example\.com/news/" required></label>
+    <label>Company (optional) <input name="entity"></label>
+    <div class="form-actions"><button type="submit" class="primary">Add web page</button></div>
+  </form>
+</section>
 
 {% if user.role == "admin" %}
-<h2>X account (admins)</h2>
-<form method="post" action="/sources/new" class="inline">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <input type="hidden" name="kind" value="x_account">
-  <label>Handle <input name="handle" placeholder="@handle" required size="16"></label>
-  <button type="submit">Add X account</button>
-</form>
-<p class="muted small">After adding, look up its X ID on its page (one paid read, about a cent), then switch it on.</p>
+<section class="card">
+  <div class="card-head"><h2>{{ icon("people") }}X account (admins)</h2></div>
+  <form method="post" action="/sources/new" class="form-grid">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <input type="hidden" name="kind" value="x_account">
+    <label class="wide">Handle <input name="handle" placeholder="@handle" required></label>
+    <div class="form-actions"><button type="submit" class="primary">Add X account</button></div>
+  </form>
+  <p class="hint">After adding, look up its X ID on its page (one paid read, about a cent), then switch it on.</p>
+</section>
 {% endif %}
+</div>
 {% endblock %}

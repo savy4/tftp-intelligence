@@ -1,20 +1,24 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, pill %}
 {% block title %}Accounts and keys{% endblock %}
 {% block body %}
-<h1>Accounts and keys</h1>
-<p class="muted">Keys and passwords live in Railway variables. This page only shows whether each is set and when it last worked; it never shows the values.</p>
-<table>
-  <thead><tr><th>Account</th><th>Used for</th><th>Status</th><th>Last worked</th><th>Railway variables</th></tr></thead>
-  <tbody>
+<header class="page-head">
+  <div>
+    <h1>Accounts and keys</h1>
+    <p class="sub">Keys and passwords live in Railway variables. This page only shows whether each is set and when it last worked; it never shows the values.</p>
+  </div>
+</header>
+<div class="cards">
   {% for r in rows %}
-  <tr>
-    <td>{{ r.name }}</td>
-    <td>{{ r.used_for }}</td>
-    <td>{% if r.set %}<span class="ok">Set</span>{% else %}<span class="bad">Missing</span>{% endif %}{% if r.last_error %}<div class="bad small">{{ r.last_error }}</div>{% endif %}</td>
-    <td>{{ r.last_ok | local }}</td>
-    <td class="small">{{ r.variables | join(", ") }}</td>
-  </tr>
+  <section class="card key-card">
+    <div class="card-head"><h2>{{ icon("keys") }}{{ r.name }}</h2>{% if r.set %}{{ pill("ok", "Set") }}{% else %}{{ pill("bad", "Missing") }}{% endif %}</div>
+    <p class="key-use">{{ r.used_for }}</p>
+    {% if r.last_error %}<p class="bad-text small">{{ r.last_error }}</p>{% endif %}
+    <dl class="kv">
+      <dt>Last worked</dt><dd>{{ r.last_ok | local }}</dd>
+      <dt>Railway variables</dt><dd class="mono small">{{ r.variables | join(", ") }}</dd>
+    </dl>
+  </section>
   {% endfor %}
-  </tbody>
-</table>
+</div>
 {% endblock %}

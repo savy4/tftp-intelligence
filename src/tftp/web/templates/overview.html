@@ -1,45 +1,104 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, pill, bar %}
 {% block title %}Overview{% endblock %}
 {% block body %}
-<h1>Overview</h1>
-<div class="cards">
-  <section class="card">
-    <h2>Last run</h2>
+<header class="page-head">
+  <div>
+    <h1>Overview</h1>
+    <p class="sub">How the feed is running right now.</p>
+  </div>
+  <div class="head-actions">
+    {% if o.paused %}{{ pill("warn", "Delivery paused") }}
+    {% elif o.mode == "live" %}{{ pill("ok", "Live · " ~ (o.channel | capitalize) ~ " channel") }}
+    {% elif o.mode == "dry_run" %}{{ pill("warn", "Dry run") }}
+    {% else %}{{ pill("off", "Delivery off") }}{% endif %}
+  </div>
+</header>
+
+<div class="kpis">
+  <section class="card kpi">
+    <div class="kpi-head"><span class="kpi-icon">{{ icon("clock") }}</span><h2>Last run</h2></div>
     {% if o.last_run %}
-    <p class="big">{{ o.last_run.at | local }}</p>
-    <p class="muted">{{ o.last_run.ok }} sources OK, {{ o.last_run.failed }} failed, {{ o.last_run.processed }} items processed</p>
-    {% else %}<p class="big">No run yet</p>{% endif %}
+    <p class="kpi-value">{{ o.last_run.at | local }}</p>
+    <p class="kpi-foot">{{ o.last_run.processed }} items processed</p>
+    {% else %}<p class="kpi-value">No run yet</p>{% endif %}
   </section>
-  <section class="card">
-    <h2>Delivery</h2>
-    <p class="big">{% if o.paused %}Paused{% elif o.mode == "live" %}Live{% elif o.mode == "dry_run" %}Dry run{% else %}Off{% endif %}</p>
-    <p class="muted">{{ o.channel | capitalize }} channel</p>
+  <section class="card kpi">
+    <div class="kpi-head"><span class="kpi-icon">{{ icon("sources") }}</span><h2>Sources on</h2></div>
+    <p class="kpi-value">{{ o.sources.enabled }}<span class="kpi-of"> / {{ o.sources.total }}</span></p>
+    <p class="kpi-foot">{% if o.sources.failing %}{{ pill("bad", o.sources.failing ~ " failing") }}{% else %}{{ pill("ok", "All healthy") }}{% endif %}</p>
   </section>
+  <section class="card kpi">
+    <div class="kpi-head"><span class="kpi-icon">{{ icon("send") }}</span><h2>Alerts sent</h2></div>
+    <p class="kpi-value">{{ o.sent.day }}<span class="kpi-of"> today</span></p>
+    <p class="kpi-foot">{{ o.sent.week }} in the last 7 days</p>
+  </section>
+  <section class="card kpi">
+    <div class="kpi-head"><span class="kpi-icon">{{ icon("ok") }}</span><h2>Last run result</h2></div>
+    {% if o.last_run %}
+    <p class="kpi-value">{{ o.last_run.ok }}<span class="kpi-of"> ok</span></p>
+    <p class="kpi-foot">{% if o.last_run.failed %}{{ pill("bad", o.last_run.failed ~ " failed") }}{% else %}{{ pill("ok", "No failures") }}{% endif %}</p>
+    {% else %}<p class="kpi-value">-</p>{% endif %}
+  </section>
+</div>
+
+<div class="grid-2">
   {% for s in o.spend %}
   <section class="card">
-    <h2>{{ s.provider }} spend</h2>
-    <p class="big">${{ "%.2f" | format(s.today) }} <span class="muted">of ${{ "%.2f" | format(s.daily) }} today</span></p>
-    <meter min="0" max="100" low="70" high="90" optimum="0" value="{{ s.daily_pct }}"></meter>
-    <p class="muted">${{ "%.2f" | format(s.month) }} of ${{ "%.2f" | format(s.monthly) }} this month</p>
-    <meter min="0" max="100" low="70" high="90" optimum="0" value="{{ s.monthly_pct }}"></meter>
+    <div class="card-head"><h2>{{ icon("dollar") }}{{ s.provider }} spend</h2>
+      {% if s.daily and s.today >= s.daily %}{{ pill("bad", "Cap reached") }}{% elif s.daily_pct >= 90 %}{{ pill("bad", "Near cap") }}{% elif s.daily_pct >= 70 %}{{ pill("warn", "70% of cap") }}{% else %}{{ pill("ok", "Under cap") }}{% endif %}</div>
+    <div class="meter-row">
+      <div class="meter-label"><span>Today</span><span><strong>${{ "%.2f" | format(s.today) }}</strong> <span class="muted">of ${{ "%.2f" | format(s.daily) }}</span></span></div>
+      {{ bar(s.daily_pct) }}
+    </div>
+    <div class="meter-row">
+      <div class="meter-label"><span>This month</span><span><strong>${{ "%.2f" | format(s.month) }}</strong> <span class="muted">of ${{ "%.2f" | format(s.monthly) }}</span></span></div>
+      {{ bar(s.monthly_pct) }}
+    </div>
   </section>
   {% endfor %}
 </div>
 
-<h2>Paid features</h2>
-<ul class="chips">
-{% for name, on in o.paid.items() %}<li class="{{ 'on' if on else 'off' }}">{{ name }}: {{ "on" if on else "off" }}</li>{% endfor %}
-</ul>
-<h2>Claude models</h2>
-<ul class="chips">
-{% for name, model in o.models.items() %}<li>{{ name }}: {{ model or "not set" }}</li>{% endfor %}
-</ul>
+<div class="grid-main">
+  <section class="card flush">
+    <div class="card-head pad"><h2>{{ icon("alerts") }}Recent alerts</h2><a class="more" href="/alerts">View all</a></div>
+    {% if o.recent %}
+    <ul class="feed">
+      {% for r in o.recent %}
+      <li>
+        <span class="score lane-{{ r.lane or 'none' }}">{{ r.score if r.score is not none else "-" }}</span>
+        <div class="feed-body">
+          <p class="feed-title">{{ r.title }}</p>
+          <p class="feed-meta"><span class="tag lane-{{ r.lane or 'none' }}">{{ (r.lane or "no lane") | replace("_", " ") }}</span> {{ (r.sent_at or r.created_at) | local }} · {{ r.status }}</p>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="empty">No alerts yet.</p>{% endif %}
+  </section>
 
-<h2>Problems</h2>
-{% if o.problems or rejected %}
-<ul class="problems">
-  {% for p in o.problems %}<li>{{ p }}</li>{% endfor %}
-  {% for key, reason in rejected.items() %}<li>Dashboard setting {{ key }} ignored: {{ reason }}</li>{% endfor %}
-</ul>
-{% else %}<p>No problems found.</p>{% endif %}
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h2>{{ icon("warn") }}Problems</h2></div>
+      {% if o.problems or rejected %}
+      <ul class="problems">
+        {% for p in o.problems %}<li>{{ icon("bad", "icon sm") }}<span>{{ p }}</span></li>{% endfor %}
+        {% for key, reason in rejected.items() %}<li>{{ icon("bad", "icon sm") }}<span>Dashboard setting {{ key }} ignored: {{ reason }}</span></li>{% endfor %}
+      </ul>
+      {% else %}<p class="all-good">{{ icon("ok", "icon sm") }}No problems found.</p>{% endif %}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>{{ icon("dollar") }}Paid features</h2><a class="more" href="/settings">Change</a></div>
+      <ul class="toggles">
+      {% for name, on in o.paid.items() %}<li><span>{{ name }}</span>{{ pill("ok", "On") if on else pill("off", "Off") }}</li>{% endfor %}
+      </ul>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>{{ icon("cpu") }}Claude models</h2></div>
+      <ul class="toggles">
+      {% for name, model in o.models.items() %}<li><span>{{ name }}</span><code>{{ model or "not set" }}</code></li>{% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
 {% endblock %}

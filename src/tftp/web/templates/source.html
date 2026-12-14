@@ -1,71 +1,91 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, pill %}
 {% block title %}{{ s.name }}{% endblock %}
 {% block body %}
-<p><a href="/sources">← Sources</a></p>
-<h1>{% if s.handle %}@{{ s.handle }}{% else %}{{ s.name }}{% endif %}</h1>
-<p class="muted">{{ s.key }} · {{ s.source_type | replace("_", " ") }}{% if s.url %} · <a href="{{ s.url }}" rel="noreferrer noopener" target="_blank">{{ s.url }}</a>{% endif %}{% if s.origin == "dashboard" %} · added on the dashboard{% endif %}</p>
-{% if error %}<p class="error">{{ error }}</p>{% elif saved %}<p class="notice">Saved. The next run uses it.</p>{% endif %}
+<a class="back" href="/sources">{{ icon("back", "icon sm") }}Sources</a>
+<header class="page-head">
+  <div>
+    <h1>{% if s.handle %}@{{ s.handle }}{% else %}{{ s.name }}{% endif %}</h1>
+    <p class="sub"><span class="mono">{{ s.key }}</span> · {{ s.source_type | replace("_", " ") }}{% if s.origin == "dashboard" %} · added on the dashboard{% endif %}</p>
+    {% if s.url %}<p class="sub"><a href="{{ s.url }}" rel="noreferrer noopener" target="_blank">{{ s.url }} {{ icon("external", "icon xs") }}</a></p>{% endif %}
+  </div>
+  <div class="head-actions">{% if not s.enabled %}{{ pill("off", "Off") }}{% elif s.failure_count %}{{ pill("bad", "Failing") }}{% else %}{{ pill("ok", "On") }}{% endif %}</div>
+</header>
+{% if error %}<p class="error">{{ icon("bad", "icon sm") }}{{ error }}</p>{% elif saved %}<p class="notice">{{ icon("ok", "icon sm") }}Saved. The next run uses it.</p>{% endif %}
 
-<div class="cards">
-  <section class="card"><h2>Status</h2><p class="big">{{ "On" if s.enabled else "Off" }}</p><p class="muted">Last success {{ s.last_success_at | local }}</p></section>
-  <section class="card"><h2>Problems</h2><p class="big">{{ s.failure_count }} failures</p><p class="muted small">{{ (s.last_error or "none")[:200] }}</p></section>
+<div class="kpis">
+  <section class="card kpi"><div class="kpi-head"><span class="kpi-icon">{{ icon("ok") }}</span><h2>Status</h2></div><p class="kpi-value">{{ "On" if s.enabled else "Off" }}</p><p class="kpi-foot">Last success {{ s.last_success_at | local }}</p></section>
+  <section class="card kpi"><div class="kpi-head"><span class="kpi-icon">{{ icon("warn") }}</span><h2>Problems</h2></div><p class="kpi-value">{{ s.failure_count }} failures</p><p class="kpi-foot clamp">{{ (s.last_error or "none")[:200] }}</p></section>
   {% if s.source_type == "x_account" %}
-  <section class="card"><h2>X ID</h2><p class="big">{{ s.external_id or "not looked up" }}</p>
+  <section class="card kpi"><div class="kpi-head"><span class="kpi-icon">{{ icon("keys") }}</span><h2>X ID</h2></div><p class="kpi-value mono">{{ s.external_id or "not looked up" }}</p>
     {% if not s.external_id and user.role == "admin" %}
       {% if x_lookup_ready %}
       <form method="post" action="/sources/{{ s.key | urlencode }}/lookup">
         <input type="hidden" name="csrf" value="{{ user.csrf }}">
         <button type="submit">Look up ID (paid, about ${{ "%.3f" | format(x_price) }})</button>
       </form>
-      {% else %}<p class="muted small">X lookups need X_API_ENABLED, the X prices and X_API_BEARER_TOKEN on the dashboard service.</p>{% endif %}
+      {% else %}<p class="kpi-foot">X lookups need X_API_ENABLED, the X prices and X_API_BEARER_TOKEN on the dashboard service.</p>{% endif %}
     {% endif %}
   </section>
   {% endif %}
 </div>
 
-<h2>Settings</h2>
-<form method="post" action="/sources/{{ s.key | urlencode }}/fields" class="inline">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <label>On or off <select name="enabled"><option value="true" {% if s.enabled %}selected{% endif %}>on</option><option value="false" {% if not s.enabled %}selected{% endif %}>off</option></select></label>
-  <label>Check every (minutes) <input name="interval_min" value="{{ s.interval_min }}" size="6"></label>
-  <label>Priority (0-100) <input name="priority" value="{{ s.priority }}" size="4"></label>
-  <label>Note <input name="note" value="{{ s.note or '' }}" size="30" maxlength="300"></label>
-  <button type="submit">Save</button>
-</form>
-{% if s.source_type.startswith("x_") %}<p class="muted small">Turning on X accounts and searches costs money, so only admins can do it.</p>
-{% elif s.origin == "dashboard" %}<p class="muted small">A source added here can be turned on after a test finds items.</p>{% endif %}
+<section class="card">
+  <div class="card-head"><h2>{{ icon("settings") }}Settings</h2></div>
+  <form method="post" action="/sources/{{ s.key | urlencode }}/fields" class="form-grid">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <label>On or off <select name="enabled"><option value="true" {% if s.enabled %}selected{% endif %}>on</option><option value="false" {% if not s.enabled %}selected{% endif %}>off</option></select></label>
+    <label>Check every (minutes) <input name="interval_min" value="{{ s.interval_min }}" inputmode="numeric"></label>
+    <label>Priority (0-100) <input name="priority" value="{{ s.priority }}" inputmode="numeric"></label>
+    <label class="wide">Note <input name="note" value="{{ s.note or '' }}" maxlength="300"></label>
+    <div class="form-actions"><button type="submit" class="primary">Save</button></div>
+  </form>
+  {% if s.source_type.startswith("x_") %}<p class="hint">Turning on X accounts and searches costs money, so only admins can do it.</p>
+  {% elif s.origin == "dashboard" %}<p class="hint">A source added here can be turned on after a test finds items.</p>{% endif %}
+</section>
 
+{% if list_keys %}
+<div class="grid-2">
 {% for k in list_keys %}
-<h2>{{ k | replace("_", " ") | capitalize }}</h2>
-<form method="post" action="/sources/{{ s.key | urlencode }}/list/{{ k }}">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <textarea name="terms" rows="{{ [s.config[k] | length + 1, 16] | min }}" cols="40">{{ s.config[k] | join("\n") }}</textarea>
-  <p class="muted small">One per line.{% if k == "clients" %} Legistar client names (the part before .legistar.com).{% endif %}{% if s.overrides.config and k in s.overrides.config %} Edited on the dashboard.{% endif %}</p>
-  <button type="submit">Save {{ k | replace("_", " ") }}</button>
-</form>
+<section class="card">
+  <div class="card-head"><h2>{{ icon("keywords") }}{{ k | replace("_", " ") | capitalize }}</h2><span class="tag">{{ s.config[k] | length }}</span></div>
+  <form method="post" action="/sources/{{ s.key | urlencode }}/list/{{ k }}">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <textarea name="terms" rows="{{ [s.config[k] | length + 1, 14] | min }}">{{ s.config[k] | join("\n") }}</textarea>
+    <p class="hint">One per line.{% if k == "clients" %} Legistar client names (the part before .legistar.com).{% endif %}{% if s.overrides.config and k in s.overrides.config %} Edited on the dashboard.{% endif %}</p>
+    <button type="submit" class="primary">Save {{ k | replace("_", " ") }}</button>
+  </form>
+</section>
 {% endfor %}
+</div>
+{% endif %}
 
-<h2>Test</h2>
+<section class="card">
+  <div class="card-head"><h2>{{ icon("send") }}Test</h2>
+  {% if testable %}
+  <form method="post" action="/sources/{{ s.key | urlencode }}/test">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <button type="submit" class="primary">Test now</button>
+  </form>{% endif %}</div>
 {% if testable %}
-<p class="muted">Fetches the source now and shows what it finds. Nothing is saved or sent.{% if s.last_test %} Last test {{ s.last_test.at | local }} by {{ s.last_test.by }}: {% if s.last_test.ok %}{{ s.last_test["items"] }} items{% else %}failed{% endif %}.{% endif %}</p>
-<form method="post" action="/sources/{{ s.key | urlencode }}/test">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <button type="submit">Test now</button>
-</form>
+<p class="hint">Fetches the source now and shows what it finds. Nothing is saved or sent.{% if s.last_test %} Last test {{ s.last_test.at | local }} by {{ s.last_test.by }}: {% if s.last_test.ok %}{{ s.last_test["items"] }} items{% else %}failed{% endif %}.{% endif %}</p>
 {% if test %}
-  {% if test.ok %}<p class="notice">Found {{ test["items"] }} items{% if test["items"] > test.rows | length %} (showing {{ test.rows | length }}){% endif %}. Check the titles and dates look right.</p>
-  {% else %}<p class="error">Test failed: {{ test.error }}</p>{% endif %}
+  {% if test.ok %}<p class="notice">{{ icon("ok", "icon sm") }}Found {{ test["items"] }} items{% if test["items"] > test.rows | length %} (showing {{ test.rows | length }}){% endif %}. Check the titles and dates look right.</p>
+  {% else %}<p class="error">{{ icon("bad", "icon sm") }}Test failed: {{ test.error }}</p>{% endif %}
   {% if test.rows %}
-  <table>
+  <div class="scroll">
+  <table class="data">
     <thead><tr><th>Published</th><th>Date</th><th>Freshness</th><th>Title</th></tr></thead>
     <tbody>
     {% for i in test.rows %}
-    <tr><td>{{ i.published_at | local if i.published_at else "-" }}</td><td>{{ i.date_status }}</td><td>{{ i.freshness | replace("_", " ") }}</td>
+    <tr><td class="nowrap">{{ i.published_at | local if i.published_at else "-" }}</td><td>{{ i.date_status }}</td><td><span class="tag">{{ i.freshness | replace("_", " ") }}</span></td>
         <td><a href="{{ i.url }}" rel="noreferrer noopener" target="_blank">{{ i.title }}</a></td></tr>
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% endif %}
 {% endif %}
-{% else %}<p class="muted">X sources can't be test-fetched here: every X read costs money.</p>{% endif %}
+{% else %}<p class="hint">X sources can't be test-fetched here: every X read costs money.</p>{% endif %}
+</section>
 {% endblock %}

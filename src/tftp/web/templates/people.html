@@ -1,33 +1,43 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, pill %}
 {% block title %}People{% endblock %}
 {% block body %}
-<h1>People</h1>
-<p class="muted">Add someone by Telegram username. They can sign in once they log in with that Telegram account. Editors can tune sources, filters and scoring; admins can also change spend, models, delivery and X accounts.</p>
-{% if error %}<p class="error">{{ {"username": "Enter a valid Telegram username (5 to 32 letters, digits or _).", "exists": "That username is already on the list.", "self": "You can't remove your own admin access, or a configured admin's.", "missing": "That person wasn't found.", "action": "Unknown action."}[error] or "Something went wrong." }}</p>{% endif %}
-<form method="post" action="/people/add" class="inline">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <label>Telegram username <input name="username" placeholder="@username" required maxlength="33" autocomplete="off"></label>
-  <label>Role <select name="role"><option value="editor">Editor</option><option value="admin">Admin</option></select></label>
-  <button type="submit">Add</button>
-</form>
-<table>
+<header class="page-head">
+  <div>
+    <h1>People</h1>
+    <p class="sub">Add someone by Telegram username. They can sign in once they log in with that Telegram account. Editors can tune sources, filters and scoring; admins can also change spend, models, delivery and X accounts.</p>
+  </div>
+</header>
+{% if error %}<p class="error">{{ icon("bad", "icon sm") }}{{ {"username": "Enter a valid Telegram username (5 to 32 letters, digits or _).", "exists": "That username is already on the list.", "self": "You can't remove your own admin access, or a configured admin's.", "missing": "That person wasn't found.", "action": "Unknown action."}[error] or "Something went wrong." }}</p>{% endif %}
+<section class="card">
+  <div class="card-head"><h2>{{ icon("plus") }}Add a person</h2></div>
+  <form method="post" action="/people/add" class="form-grid">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <label>Telegram username <input name="username" placeholder="@username" required maxlength="33" autocomplete="off"></label>
+    <label>Role <select name="role"><option value="editor">Editor</option><option value="admin">Admin</option></select></label>
+    <div class="form-actions"><button type="submit" class="primary">Add</button></div>
+  </form>
+</section>
+<section class="card flush">
+<div class="scroll">
+<table class="data">
   <thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Last sign-in</th><th>Added by</th><th></th></tr></thead>
   <tbody>
   {% for p in rows %}
   <tr class="{{ 'off' if not p.active }}">
-    <td>{% if p.telegram_username %}@{{ p.telegram_username }}{% endif %} {{ p.display_name or "" }}</td>
-    <td>{{ p.role }}{% if p.telegram_user_id in admin_ids %} <span class="muted small">(configured)</span>{% endif %}</td>
-    <td>{% if not p.active %}removed{% elif p.telegram_user_id %}active{% else %}waiting for first sign-in{% endif %}</td>
-    <td>{{ p.last_login_at | local }}</td>
+    <td><div class="person"><span class="avatar sm" aria-hidden="true">{{ ((p.telegram_username or p.display_name or "?"))[:1] | upper }}</span><span>{% if p.telegram_username %}@{{ p.telegram_username }}{% endif %} {{ p.display_name or "" }}</span></div></td>
+    <td><span class="tag{{ ' tag-accent' if p.role == 'admin' }}">{{ p.role }}</span>{% if p.telegram_user_id in admin_ids %} <span class="muted small">(configured)</span>{% endif %}</td>
+    <td>{% if not p.active %}{{ pill("off", "removed") }}{% elif p.telegram_user_id %}{{ pill("ok", "active") }}{% else %}{{ pill("warn", "waiting for first sign-in") }}{% endif %}</td>
+    <td class="nowrap">{{ p.last_login_at | local }}</td>
     <td>{{ p.added_by }}</td>
     <td>
       {% if p.id != user.id %}
-      <form method="post" action="/people/{{ p.id }}" class="inline">
+      <form method="post" action="/people/{{ p.id }}" class="row-actions">
         <input type="hidden" name="csrf" value="{{ user.csrf }}">
         {% if p.active %}
-          {% if p.role == "editor" %}<button name="action" value="make_admin">Make admin</button>{% elif p.telegram_user_id not in admin_ids %}<button name="action" value="make_editor">Make editor</button>{% endif %}
-          {% if p.telegram_user_id not in admin_ids %}<button name="action" value="deactivate" class="danger">Remove</button>{% endif %}
-        {% else %}<button name="action" value="reactivate">Restore</button>{% endif %}
+          {% if p.role == "editor" %}<button name="action" value="make_admin" class="small">Make admin</button>{% elif p.telegram_user_id not in admin_ids %}<button name="action" value="make_editor" class="small">Make editor</button>{% endif %}
+          {% if p.telegram_user_id not in admin_ids %}<button name="action" value="deactivate" class="small danger">Remove</button>{% endif %}
+        {% else %}<button name="action" value="reactivate" class="small">Restore</button>{% endif %}
       </form>
       {% endif %}
     </td>
@@ -35,4 +45,6 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
+</section>
 {% endblock %}
