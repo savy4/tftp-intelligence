@@ -366,3 +366,53 @@ def test_alert_cards_show_the_full_alert_with_safe_links(web):
     assert "Why it matters" in text and "Big expansion." in text
     assert "Claims are allegations" in text and "Contract not attached" in text
     assert "<details" in text and "style=" not in text
+
+
+@pytest.mark.parametrize("encoding", ["gzip-header", "gzip-unlabelled", "plain"])
+def test_signing_keys_load_even_when_telegram_gzips_them(monkeypatch, encoding):
+    import gzip
+    import json as _json
+
+    import httpx
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    jwk = {**RSAAlgorithm.to_jwk(key.public_key(), as_dict=True), "alg": "RS256", "kid": "k1"}
+    raw = _json.dumps({"keys": [jwk]}).encode()
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append(url)
+        request = httpx.Request("GET", url)
+        if encoding == "gzip-header":
+            resp = httpx.Response(
+                200,
+                headers={"Content-Encoding": "gzip"},
+                stream=httpx.ByteStream(gzip.compress(raw)),
+                request=request,
+            )
+            resp.read()  # as httpx.get does; this decodes the gzip
+            return resp
+        body = gzip.compress(raw) if encoding == "gzip-unlabelled" else raw
+        return httpx.Response(200, content=body, request=request)
+
+    monkeypatch.setattr(auth.httpx, "get", fake_get)
+    keys = auth.TelegramJwks()
+    token = jwt.encode({"a": 1}, key, algorithm="RS256", headers={"kid": "k1"})
+    assert keys.get_signing_key_from_jwt(token).key_id == "k1"
+    keys.get_signing_key_from_jwt(token)
+    assert len(calls) == 1  # cached
+    other = jwt.encode({"a": 1}, key, algorithm="RS256", headers={"kid": "nope"})
+    with pytest.raises(auth.AuthError, match="unknown key"):
+        keys.get_signing_key_from_jwt(other)  # refetch is rate-limited, no crash
+
+
+def test_signing_key_download_failure_is_a_sign_in_failure_not_a_500(monkeypatch):
+    import httpx
+
+    def broken(url, **kw):
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(auth.httpx, "get", broken)
+    token = jwt.encode({"a": 1}, "s" * 32, algorithm="HS256", headers={"kid": "k1"})
+    with pytest.raises(auth.AuthError, match="signing keys"):
+        auth.TelegramJwks().get_signing_key_from_jwt(token)
