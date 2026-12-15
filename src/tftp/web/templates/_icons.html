@@ -32,7 +32,7 @@
 {%- endmacro %}
 
 {# A spend/usage bar; width comes from a CSS class because inline styles are blocked. #}
-{% macro bar(pct) -%}
+{% macro bar(pct, neutral=false) -%}
 {%- set p = [[pct | int, 0] | max, 100] | min -%}
-<div class="bar {{ 'bar-bad' if p >= 90 else ('bar-warn' if p >= 70 else '') }}" role="img" aria-label="{{ p }}% used"><span class="w-{{ (p // 5) * 5 }}"></span></div>
+<div class="bar {{ '' if neutral else ('bar-bad' if p >= 90 else ('bar-warn' if p >= 70 else '')) }}" role="img" aria-label="{{ p }}% used"><span class="w-{{ (p // 5) * 5 }}"></span></div>
 {%- endmacro %}

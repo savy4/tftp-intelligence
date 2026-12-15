@@ -327,3 +327,42 @@ def test_model_menu_only_offers_allowed_models(db_url, conn, monkeypatch):
         "/settings/anthropic_screen_model", data={"value": "claude-opus-5-5", "csrf": token}
     )
     assert "not one of the allowed models" in r.text
+
+
+def test_alert_cards_show_the_full_alert_with_safe_links(web):
+    c = web.conn
+    e = c.execute("INSERT INTO events (public_id, title) VALUES ('EVX1', 'Raw title') RETURNING id")
+    event_id = e.fetchone()["id"]
+    out = (
+        '{"headline": "Flock deal approved (E1)", "factual_summary": "Council approved it.",'
+        ' "why_it_matters": "Big expansion.", "limitations": ["Contract not attached"],'
+        ' "claim_type": "allegation"}'
+    )
+    a = c.execute(
+        "INSERT INTO assessments (event_id, event_version, model, prompt_version, output, "
+        "score_relevance, score_freshness, score_novelty, score_evidence, score_impact, "
+        "score_opportunity, score_total, lane) VALUES (%s, 1, 'm', 'v', %s::jsonb, "
+        "20, 15, 10, 15, 5, 3, 68, 'standard') RETURNING id",
+        (event_id, out),
+    ).fetchone()["id"]
+    c.execute(
+        "INSERT INTO evidence (event_id, url, publisher, title) VALUES "
+        "(%s, 'https://news.example/flock', 'Example News', 'Flock story'), "
+        "(%s, 'javascript:alert(1)', 'Bad link', 'x')",
+        (event_id, event_id),
+    )
+    c.execute(
+        "INSERT INTO alerts (event_id, event_version, assessment_id, classification, "
+        "rendered_text, status, lane, score) VALUES (%s, 1, %s, 'standard', 't', 'sent', "
+        "'standard', 68)",
+        (event_id, a),
+    )
+    c.commit()
+    sign_in(web, MATT)
+    text = web.client.get("/alerts").text
+    assert "Flock deal approved" in text and "(E1)" not in text  # evidence refs stripped
+    assert 'href="https://news.example/flock"' in text and "Open article" in text
+    assert "javascript:" not in text  # unsafe links are shown as plain text
+    assert "Why it matters" in text and "Big expansion." in text
+    assert "Claims are allegations" in text and "Contract not attached" in text
+    assert "<details" in text and "style=" not in text
