@@ -293,3 +293,28 @@ def test_resolve_user_ids_batches_and_reports_errors(conn, monkeypatch):
     assert "error" in out["gone_user"]
     assert budget.spent(conn, "x")[0] == Decimal("0.01")  # billed per user returned
     assert len(mock.calls) == 1
+
+
+def test_fetch_x_names_names_unnamed_accounts_only(conn, monkeypatch):
+    from tftp import source_admin as sa
+
+    mock = install(monkeypatch)
+    s = _x_settings(monkeypatch)
+    for handle, extra in (("EFF", "{}"), ("kept", '{"name": "Typed by staff"}')):
+        conn.execute(
+            "INSERT INTO sources (key, source_type, name, handle, group_name, overrides, "
+            "interval_min, enabled, cursor) "
+            "VALUES (%s, 'x_account', %s, %s, 'g', %s::jsonb, 15, true, '{}')",
+            (f"x:{handle.lower()}", f"@{handle}", handle, extra),
+        )
+    conn.execute("UPDATE sources SET name = 'Typed by staff' WHERE key = 'x:kept'")
+    body = {"data": [{"id": 222, "username": "EFF", "name": "EFF", "protected": False}]}
+    mock.add("https://api.x.com/2/users/by", lambda r: httpx.Response(200, json=body))
+    with pytest.raises(sa.SourceError, match="admins"):
+        sa.fetch_x_names(conn, s, sa.Actor("@jason", "editor"))
+    out = sa.fetch_x_names(conn, s, sa.Actor("@matt", "admin"))
+    assert out == [("x:eff", "EFF", "ok")]
+    q = parse_qs(urlsplit(str(mock.calls[0].url)).query)
+    assert q["usernames"] == ["EFF"]  # the staff-named account isn't looked up or billed
+    row = conn.execute("SELECT name, overrides FROM sources WHERE key = 'x:eff'").fetchone()
+    assert row["name"] == "EFF" and row["overrides"]["name"] == "EFF"

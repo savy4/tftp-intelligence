@@ -287,6 +287,7 @@ def resolve_user_ids(
             out[user["username"].lower()] = {
                 "id": str(user["id"]),
                 "username": user["username"],
+                "name": str(user.get("name") or "").strip(),  # default field, no extra cost
                 "protected": bool(user.get("protected")),
             }
         for err in data.get("errors") or []:
