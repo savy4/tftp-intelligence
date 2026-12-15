@@ -1,33 +1,83 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, pill, bar %}
 {% block title %}Alerts{% endblock %}
 {% block body %}
 <header class="page-head">
   <div>
     <h1>Recent alerts</h1>
-    <p class="sub">The latest alerts and how staff rated them in Telegram.</p>
+    <p class="sub">The latest alerts and how staff rated them in Telegram. Click an alert to see all of it, or open the article or post directly.</p>
   </div>
 </header>
-<section class="card flush">
-<div class="scroll">
-<table class="data">
-  <thead><tr><th>When</th><th>Alert</th><th>Lane</th><th class="num">Score</th><th>Status</th><th class="num" title="Good">👍</th><th class="num" title="Not useful">👎</th><th class="num">Knew</th><th class="num">Comments</th></tr></thead>
-  <tbody>
-  {% for r in rows %}
-  <tr>
-    <td class="nowrap">{{ (r.sent_at or r.created_at) | local }}</td>
-    <td class="title-cell">{{ r.title }}<div class="muted small mono">{{ r.public_id }}</div></td>
-    <td>{% if r.lane %}<span class="tag lane-{{ r.lane }}">{{ r.lane | replace("_", " ") }}</span>{% endif %}</td>
-    <td class="num strong">{{ r.score if r.score is not none }}</td>
-    <td>{{ r.status }}</td>
-    <td class="num">{{ r.good }}</td>
-    <td class="num">{{ r.not_useful }}</td>
-    <td class="num">{{ r.already_knew }}</td>
-    <td class="num">{{ r.comments }}</td>
-  </tr>
-  {% else %}<tr><td colspan="9" class="empty">No alerts yet.</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+{% if not rows %}<section class="card"><p class="empty">No alerts yet.</p></section>{% endif %}
+<div class="alert-list">
+{% for a in rows %}
+<details class="card alert lane-{{ a.lane or 'none' }}"{% if loop.first %} open{% endif %}>
+  <summary>
+    <span class="score lane-{{ a.lane or 'none' }}">{{ a.score if a.score is not none else "-" }}</span>
+    <span class="alert-main">
+      <span class="alert-tags">
+        {% if a.lane %}<span class="tag lane-{{ a.lane }}">{{ a.lane | replace("_", " ") }}</span>{% endif %}
+        {% if a.follow_up %}<span class="tag">follow-up</span>{% endif %}
+        {% if a.status != "sent" %}<span class="tag">{{ a.status }}</span>{% endif %}
+      </span>
+      <span class="alert-title">{{ a.headline }}</span>
+      <span class="alert-meta">{{ (a.sent_at or a.created_at) | local }}{% if a.primary %} · {{ a.primary.label }}{% endif %}{% if a.jurisdiction %} · {{ a.jurisdiction }}{% endif %} · <span class="mono">{{ a.public_id }}</span></span>
+    </span>
+    <span class="alert-side">
+      <span class="votes" title="Staff ratings in Telegram">
+        <span title="Good">👍 {{ a.good }}</span><span title="Not useful">👎 {{ a.not_useful }}</span><span title="Already knew">💡 {{ a.already_knew }}</span>{% if a.comments %}<span title="Comments">💬 {{ a.comments | length }}</span>{% endif %}
+      </span>
+      {% if a.primary and a.primary.url %}<a class="button small ghost" href="{{ a.primary.url }}" target="_blank" rel="noreferrer noopener">{{ "Open post" if a.primary.is_x else "Open article" }} {{ icon("external", "icon xs") }}</a>{% endif %}
+      <span class="chev" aria-hidden="true">{{ icon("back", "icon sm") }}</span>
+    </span>
+  </summary>
+
+  <div class="alert-body">
+    <div class="alert-content">
+      {% if a.post %}<blockquote class="post">{{ a.post }}</blockquote>{% endif %}
+      {% if a.summary %}<p class="alert-summary">{{ a.summary }}</p>{% endif %}
+      {% for label, text in a.notes %}
+      <section class="note"><h3>{{ label }}</h3><p>{{ text }}</p></section>
+      {% endfor %}
+      {% if a.chatter %}<section class="note"><h3>On X this week</h3><p>{{ a.chatter | join(", ") }}</p></section>{% endif %}
+      {% if a.limits %}
+      <div class="caveat">{{ icon("warn", "icon sm") }}<div><strong>Caveats</strong><ul>{% for l in a.limits %}<li>{{ l }}</li>{% endfor %}</ul></div></div>
+      {% endif %}
+      {% if a.comments %}
+      <section class="note"><h3>Staff comments</h3>
+        <ul class="comments">{% for c in a.comments %}<li>{{ c }}</li>{% endfor %}</ul>
+      </section>
+      {% endif %}
+    </div>
+    <aside class="alert-aside">
+      {% if a.evidence %}
+      <section>
+        <h3>Sources</h3>
+        <ul class="evidence">
+        {% for ev in a.evidence %}
+          <li>
+            {% if ev.url %}<a href="{{ ev.url }}" target="_blank" rel="noreferrer noopener">{{ ev.label }} {{ icon("external", "icon xs") }}</a>{% else %}<span>{{ ev.label }}</span>{% endif %}
+            {% if ev.title and not ev.is_x %}<span class="ev-title">{{ ev.title }}</span>{% endif %}
+            {% if ev.published_at %}<span class="ev-date">{{ ev.published_at | local }}</span>{% endif %}
+          </li>
+        {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+      {% if a.parts %}
+      <section>
+        <h3>Score {{ a.score }}/100 <span class="muted small">{{ "AI review" if a.model else "keyword rules" }}</span></h3>
+        {% for p in a.parts %}
+        <div class="meter-row compact">
+          <div class="meter-label"><span>{{ p.label }}</span><span><strong>{{ p.value }}</strong> <span class="muted">/ {{ p.max }}</span></span></div>
+          {{ bar(p.pct, neutral=true) }}
+        </div>
+        {% endfor %}
+      </section>
+      {% endif %}
+    </aside>
+  </div>
+</details>
+{% endfor %}
 </div>
-</section>
 {% endblock %}

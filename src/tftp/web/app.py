@@ -394,7 +394,8 @@ def create_app(
         user: dict[str, Any] = Depends(current_user),
         conn: psycopg.Connection = Depends(get_conn),
     ) -> HTMLResponse:
-        return page(request, "alerts.html", user, rows=data.alerts(conn))
+        eff = data.effective(conn, settings)
+        return page(request, "alerts.html", user, rows=data.alert_cards(conn, eff.settings))
 
     @app.get("/changes", response_class=HTMLResponse)
     def changes(

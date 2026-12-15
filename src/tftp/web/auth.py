@@ -12,9 +12,12 @@ Nobody gets in unless Matt added them (or they are a configured admin ID).
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import json
 import secrets
+import threading
+import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import urlencode
@@ -55,6 +58,57 @@ class Pending:
         return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
+class SigningKeys(Protocol):
+    def get_signing_key_from_jwt(self, token: str) -> jwt.PyJWK: ...
+
+
+class TelegramJwks:
+    """Telegram's published signing keys, fetched with httpx and cached.
+
+    Not jwt.PyJWKClient: it reads with urllib, which can't handle the gzip-compressed
+    reply oauth.telegram.org sometimes sends (15 Dec 2026 sign-in failures).
+    """
+
+    def __init__(self, url: str = JWKS_URL, lifespan: int = 3600, min_refresh: int = 60) -> None:
+        self.url = url
+        self.lifespan = lifespan
+        self.min_refresh = min_refresh
+        self._keys: dict[str, jwt.PyJWK] = {}
+        self._fetched = 0.0
+        self._lock = threading.Lock()
+
+    def _fetch(self) -> None:
+        try:
+            resp = httpx.get(self.url, timeout=10, headers={"Accept": "application/json"})
+            resp.raise_for_status()
+            body = resp.content  # httpx already undoes Content-Encoding: gzip
+            if body[:2] == b"\x1f\x8b":  # compressed without saying so
+                body = gzip.decompress(body)
+            keyset = jwt.PyJWKSet.from_dict(json.loads(body))
+        except (httpx.HTTPError, OSError, ValueError, jwt.PyJWTError) as exc:
+            raise AuthError(f"couldn't load Telegram's signing keys: {type(exc).__name__}") from exc
+        self._keys = {k.key_id: k for k in keyset.keys if k.key_id}
+        self._fetched = time.monotonic()
+
+    def get_signing_key_from_jwt(self, token: str) -> jwt.PyJWK:
+        try:
+            kid = jwt.get_unverified_header(token).get("kid")
+        except jwt.PyJWTError as exc:
+            raise AuthError(f"ID token rejected: {type(exc).__name__}") from exc
+        with self._lock:
+            age = time.monotonic() - self._fetched
+            stale = not self._keys or age > self.lifespan
+            unknown = kid not in self._keys and age > self.min_refresh
+            if stale or unknown:
+                self._fetch()
+            key = self._keys.get(kid) if kid else None
+            if key is None and not kid and len(self._keys) == 1:
+                key = next(iter(self._keys.values()))
+        if key is None:
+            raise AuthError("ID token signed with an unknown key")
+        return key
+
+
 class OidcClient(Protocol):
     def authorize_url(self, pending: Pending, redirect_uri: str) -> str: ...
 
@@ -62,12 +116,12 @@ class OidcClient(Protocol):
 
 
 class TelegramOidc:
-    def __init__(self, settings: Settings, jwks: jwt.PyJWKClient | None = None) -> None:
+    def __init__(self, settings: Settings, jwks: SigningKeys | None = None) -> None:
         if not settings.telegram_login_client_id or not settings.telegram_login_client_secret:
             raise AuthError("Telegram login is not configured")
         self.client_id = settings.telegram_login_client_id
         self._secret = settings.telegram_login_client_secret
-        self._jwks = jwks or jwt.PyJWKClient(JWKS_URL, cache_keys=True, lifespan=3600)
+        self._jwks = jwks or TelegramJwks()
 
     def authorize_url(self, pending: Pending, redirect_uri: str) -> str:
         query = {

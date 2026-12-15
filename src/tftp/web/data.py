@@ -260,3 +260,140 @@ def people(conn: psycopg.Connection) -> list[dict[str, Any]]:
         "added_by, created_at, last_login_at FROM dashboard_users "
         "ORDER BY active DESC, role, lower(coalesce(telegram_username, display_name, ''))"
     ).fetchall()
+
+
+SCORE_PARTS = (
+    ("relevance", "Relevance", 25),
+    ("freshness", "Freshness", 20),
+    ("novelty", "Novelty", 20),
+    ("evidence", "Evidence", 20),
+    ("impact", "Impact", 10),
+    ("opportunity", "Opportunity", 5),
+)
+
+
+def alert_cards(
+    conn: psycopg.Connection, settings: Settings, limit: int = 50
+) -> list[dict[str, Any]]:
+    """Alerts with everything the Telegram message had, as fields for a web card."""
+    from tftp.alerts import _clean
+
+    rows = conn.execute(
+        """
+        SELECT a.id, a.created_at, a.sent_at, a.status, a.lane, a.score, a.classification,
+               e.id AS event_id, e.public_id, e.title, e.jurisdiction,
+               s.model, s.output, s.score_relevance, s.score_freshness, s.score_novelty,
+               s.score_evidence, s.score_impact, s.score_opportunity,
+               count(f.id) FILTER (WHERE f.verdict = 'good') AS good,
+               count(f.id) FILTER (WHERE f.verdict = 'not_useful') AS not_useful,
+               count(f.id) FILTER (WHERE f.verdict = 'already_knew') AS already_knew,
+               coalesce(array_agg(f.comment ORDER BY f.created_at)
+                        FILTER (WHERE f.kind = 'comment'), '{}') AS comments
+        FROM alerts a
+        JOIN events e ON e.id = a.event_id
+        LEFT JOIN assessments s ON s.id = a.assessment_id
+        LEFT JOIN alert_feedback f ON f.alert_id = a.id
+        GROUP BY a.id, e.id, s.id
+        ORDER BY a.created_at DESC
+        LIMIT %s
+        """,
+        (limit,),
+    ).fetchall()
+    events = list({r["event_id"] for r in rows})
+    evidence: dict[int, list[dict[str, Any]]] = {}
+    if events:
+        for ev in conn.execute(
+            """
+            SELECT ev.event_id, ev.url, ev.publisher, ev.published_at, ev.title,
+                   si.excerpt AS post_text, si.source_type, si.author, s.name AS source_name
+            FROM evidence ev
+            LEFT JOIN source_items si ON si.id = ev.item_id
+            LEFT JOIN sources s ON s.id = si.source_id
+            WHERE ev.event_id = ANY(%s)
+            ORDER BY ev.id
+            """,
+            (events,),
+        ):
+            evidence.setdefault(ev["event_id"], []).append(ev)
+
+    cards = []
+    for r in rows:
+        out = r["output"] if isinstance(r["output"], dict) else {}
+        evs = []
+        for ev in evidence.get(r["event_id"], []):
+            is_x = str(ev["source_type"] or "").startswith("x_")
+            url = ev["url"] if str(ev["url"] or "").startswith(("https://", "http://")) else None
+            evs.append(
+                {
+                    "url": url,
+                    "is_x": is_x,
+                    "label": (f"{ev['author'] or 'Post'} on X" if is_x else None)
+                    or ev["publisher"]
+                    or ev["source_name"]
+                    or "Source",
+                    "title": ev["title"],
+                    "published_at": ev["published_at"],
+                }
+            )
+        primary = (evidence.get(r["event_id"]) or [{}])[0]
+        primary_is_x = str(primary.get("source_type") or "").startswith("x_")
+        post = None
+        # Same rule as the Telegram alert (Matt, 10 Dec 2026): X post text only when allowed.
+        if primary_is_x and settings.x_post_text_in_alerts and primary.get("post_text"):
+            post = primary["post_text"]
+        limits = [_clean(str(x)).strip() for x in out.get("limitations") or []]
+        if out.get("claim_type") == "allegation":
+            limits.insert(0, "Claims are allegations, not verified facts")
+        if r["model"] is None and r["output"] is not None:
+            limits.insert(0, "Scored by keyword rules, not AI review")
+        parts = [
+            {
+                "label": label,
+                "value": r[f"score_{key}"],
+                "max": top,
+                "pct": int(100 * (r[f"score_{key}"] or 0) / top),
+            }
+            for key, label, top in SCORE_PARTS
+            if r[f"score_{key}"] is not None
+        ]
+        cards.append(
+            {
+                **{
+                    k: r[k]
+                    for k in (
+                        "id",
+                        "created_at",
+                        "sent_at",
+                        "status",
+                        "lane",
+                        "score",
+                        "public_id",
+                        "jurisdiction",
+                        "good",
+                        "not_useful",
+                        "already_knew",
+                        "comments",
+                        "model",
+                    )
+                },
+                "follow_up": str(r["classification"] or "").startswith("follow_up:"),
+                "headline": _clean(out.get("headline") or r["title"]),
+                "summary": _clean(out.get("factual_summary") or ""),
+                "notes": [
+                    (label, _clean(out[key]))
+                    for key, label in (
+                        ("what_changed", "What's new"),
+                        ("why_it_matters", "Why it matters"),
+                        ("reporting_angle", "Reporting angle"),
+                    )
+                    if out.get(key)
+                ],
+                "chatter": [str(h) for h in out.get("cross_feed_x") or []][:5],
+                "limits": [x for x in limits if x],
+                "post": post,
+                "primary": evs[0] if evs else None,
+                "evidence": evs,
+                "parts": parts,
+            }
+        )
+    return cards
