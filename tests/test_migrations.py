@@ -103,3 +103,38 @@ def test_one_alert_per_event_version(conn):
     conn.execute(ins, (2,))  # material follow-up allowed
     with pytest.raises(psycopg.errors.UniqueViolation):
         conn.execute(ins, (1,))
+
+
+@pytest.mark.db
+def test_every_public_table_has_row_level_security(conn):
+    """Supabase serves schema public over its Data API; RLS with no policies shuts it."""
+    rows = conn.execute(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity"
+    ).fetchall()
+    assert [r["relname"] for r in rows] == []
+
+
+@pytest.mark.db
+def test_lockdown_revokes_supabase_api_roles(conn):
+    for role in ("anon", "authenticated"):
+        exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
+        if not exists:
+            try:
+                conn.execute(f"CREATE ROLE {role} NOLOGIN")
+            except psycopg.errors.InsufficientPrivilege:
+                pytest.skip("test database user cannot create the Supabase API roles")
+        conn.execute(f"GRANT SELECT, INSERT ON sources, dashboard_users TO {role}")
+    sql = next(m.sql for m in migrate.load_migrations() if m.version == 13)
+    conn.execute(sql)
+    grants = conn.execute(
+        "SELECT grantee, table_name FROM information_schema.role_table_grants "
+        "WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated')"
+    ).fetchall()
+    assert grants == []
+    # The owner (our app's login) still reads and writes normally.
+    conn.execute(
+        "INSERT INTO sources (key, source_type, name, interval_min) "
+        "VALUES ('rss:t', 'rss', 't', 15)"
+    )
+    assert conn.execute("SELECT count(*) AS n FROM sources").fetchone()["n"] == 1

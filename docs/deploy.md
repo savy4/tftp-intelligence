@@ -20,6 +20,12 @@ Deploying needs Matt's approval. Live Telegram delivery (`NOTIFICATIONS_ENABLED=
      relies on, and the config check rejects it.
    - Percent-encode special characters in the password.
 3. You don't create any tables. The first run applies the migrations.
+4. Nothing uses Supabase's Data API (the HTTPS API behind the project URL and anon key).
+   Migration 013 turns on Row-Level Security for every table and revokes the `anon` and
+   `authenticated` roles, so that API can't read or change anything. The app connects as
+   the table owner, which RLS doesn't restrict. Optionally switch the Data API off under
+   **Project Settings > Data API**. A new table needs `ENABLE ROW LEVEL SECURITY` in its
+   migration; a test fails otherwise.
 
 A free project pauses after about 7 days without activity. The 5-minute job keeps it
 active, and the daily report flags any gap in runs.
