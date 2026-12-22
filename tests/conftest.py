@@ -27,6 +27,7 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     for key in list(os.environ):
         if key.upper() in {name.upper() for name in Settings.model_fields}:
             monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("FEED_PAUSED_UNTIL", "off")  # the shipped default may be a real pause
     monkeypatch.chdir(tmp_path)
 
 

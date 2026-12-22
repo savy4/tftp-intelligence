@@ -6,6 +6,7 @@ costs money or sends messages defaults to OFF, so a fresh checkout is safe.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
@@ -24,6 +25,11 @@ class Settings(BaseSettings):
 
     # Database
     database_url: SecretStr | None = None
+
+    # Pause the whole feed until this local time (ALERT_TIMEZONE), or "off". While paused,
+    # `tftp run` fetches, scores and sends nothing, so it spends nothing; it still purges
+    # old X text and saves staff feedback. It resumes by itself. Matt, 22 Dec 2026.
+    feed_paused_until: str = "2026-12-26 06:00"
 
     # Safety switches
     dry_run: bool = True
@@ -221,6 +227,11 @@ class Settings(BaseSettings):
             ZoneInfo(self.alert_timezone)
         except (ZoneInfoNotFoundError, ValueError):
             out.append(f"ALERT_TIMEZONE is not a known time zone: {self.alert_timezone!r}")
+        else:
+            try:
+                self._pause_end()
+            except ValueError:
+                out.append('FEED_PAUSED_UNTIL must look like "2026-12-26 06:00", or be "off"')
         if self.database_url and ":6543/" in self.database_url.get_secret_value():
             out.append(
                 "DATABASE_URL points at Supabase's transaction pooler (port 6543); use the "
@@ -231,6 +242,18 @@ class Settings(BaseSettings):
         if self.breaking_window_hours > self.standard_window_hours:
             out.append("BREAKING_WINDOW_HOURS cannot exceed STANDARD_WINDOW_HOURS")
         return out
+
+    def _pause_end(self) -> datetime | None:
+        text = self.feed_paused_until.strip()
+        if text.lower() == "off":
+            return None
+        local = datetime.strptime(text, "%Y-%m-%d %H:%M")
+        return local.replace(tzinfo=ZoneInfo(self.alert_timezone)).astimezone(UTC)
+
+    def paused_until(self, now: datetime) -> datetime | None:
+        """When the current pause ends (UTC), or None if the feed is not paused."""
+        end = self._pause_end()
+        return end if end and now < end else None
 
     def alert_lane_list(self) -> list[str]:
         return [x.strip() for x in self.alert_lanes.split(",") if x.strip()]

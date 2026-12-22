@@ -73,6 +73,7 @@ def overview(conn: psycopg.Connection, settings: Settings, now: datetime) -> dic
         "mode": mode(settings),
         "channel": settings.telegram_channel,
         "paused": is_paused(conn),
+        "feed_paused_until": settings.paused_until(now),
         "spend": spend,
         "sources": dict(counts) if counts else {"enabled": 0, "failing": 0, "total": 0},
         "sent": dict(sent) if sent else {"day": 0, "week": 0},

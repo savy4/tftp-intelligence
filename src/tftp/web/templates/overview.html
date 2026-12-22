@@ -8,7 +8,8 @@
     <p class="sub">How the feed is running right now.</p>
   </div>
   <div class="head-actions">
-    {% if o.paused %}{{ pill("warn", "Delivery paused") }}
+    {% if o.feed_paused_until %}{{ pill("warn", "Feed paused until " ~ (o.feed_paused_until | local)) }}
+    {% elif o.paused %}{{ pill("warn", "Delivery paused") }}
     {% elif o.mode == "live" %}{{ pill("ok", "Live · " ~ (o.channel | capitalize) ~ " channel") }}
     {% elif o.mode == "dry_run" %}{{ pill("warn", "Dry run") }}
     {% else %}{{ pill("off", "Delivery off") }}{% endif %}
