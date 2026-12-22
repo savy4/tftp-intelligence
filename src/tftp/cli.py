@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -355,6 +356,10 @@ def run_cmd() -> None:
     with db.connect(settings.require_database_url()) as conn:
         applied = migrations.migrate(conn)
         settings = _effective(conn, settings, save_env=True)  # the dashboard reads this
+        resumes = settings.paused_until(utcnow())
+        if resumes:
+            _paused_run(conn, settings, resumes)
+            return
         synced = registry.sync_registry(conn, reg)
         summary = dispatch(conn, settings, adapters=ADAPTERS)
         processed = None if summary.stopped_for_time else process(conn, settings)
@@ -394,6 +399,26 @@ def run_cmd() -> None:
     typer.echo(delivered + (f" health_report={report_state}" if reported else ""))
     if purged:
         typer.echo(f"Purged text of {purged} X posts older than {settings.x_retention_days} days")
+
+
+def _paused_run(conn: psycopg.Connection, settings: Settings, resumes: datetime) -> None:
+    """A run while the feed is paused: no fetching, scoring, alerts or reports.
+
+    The X text purge keeps its deadline, and staff feedback is still read because
+    Telegram drops unread updates after 24 hours. Neither costs anything.
+    """
+    from tftp.adapters.base import utcnow
+    from tftp.feedback import collect
+    from tftp.health import record_run
+    from tftp.outbox import mode
+    from tftp.retention import purge_x_content
+
+    now = utcnow()
+    purged = purge_x_content(conn, now, settings.x_retention_days)
+    if mode(settings) == "live":
+        collect(conn, settings)
+    record_run(conn, now, {"leased": 0, "ok": 0, "failed": 0, "processed": 0, "paused": True})
+    typer.echo(f"Feed paused until {resumes:%Y-%m-%d %H:%M} UTC. Purged text of {purged} X posts.")
 
 
 @app.command("process")
