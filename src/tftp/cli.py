@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from tftp import db, registry
 from tftp import migrate as migrations
-from tftp.config import Settings
+from tftp.config import PAUSED_INDEFINITELY, Settings
 from tftp.logs import configure_logging
 
 app = typer.Typer(
@@ -418,7 +418,10 @@ def _paused_run(conn: psycopg.Connection, settings: Settings, resumes: datetime)
     if mode(settings) == "live":
         collect(conn, settings)
     record_run(conn, now, {"leased": 0, "ok": 0, "failed": 0, "processed": 0, "paused": True})
-    typer.echo(f"Feed paused until {resumes:%Y-%m-%d %H:%M} UTC. Purged text of {purged} X posts.")
+    until = (
+        "indefinitely" if resumes == PAUSED_INDEFINITELY else f"until {resumes:%Y-%m-%d %H:%M} UTC"
+    )
+    typer.echo(f"Feed paused {until}. Purged text of {purged} X posts.")
 
 
 @app.command("process")

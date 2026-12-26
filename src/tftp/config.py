@@ -15,6 +15,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# paused_until() for a pause with no end date.
+PAUSED_INDEFINITELY = datetime(9999, 1, 1, tzinfo=UTC)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -26,10 +29,11 @@ class Settings(BaseSettings):
     # Database
     database_url: SecretStr | None = None
 
-    # Pause the whole feed until this local time (ALERT_TIMEZONE), or "off". While paused,
-    # `tftp run` fetches, scores and sends nothing, so it spends nothing; it still purges
-    # old X text and saves staff feedback. It resumes by itself. Matt, 22 Dec 2026.
-    feed_paused_until: str = "2026-12-26 06:00"
+    # Pause the whole feed until this local time (ALERT_TIMEZONE), "indefinitely", or "off".
+    # While paused, `tftp run` fetches, scores and sends nothing, so it spends nothing; it
+    # still purges old X text and saves staff feedback. A dated pause ends by itself.
+    # Paused indefinitely by Matt, 26 Dec 2026.
+    feed_paused_until: str = "indefinitely"
 
     # Safety switches
     dry_run: bool = True
@@ -231,7 +235,9 @@ class Settings(BaseSettings):
             try:
                 self._pause_end()
             except ValueError:
-                out.append('FEED_PAUSED_UNTIL must look like "2026-12-26 06:00", or be "off"')
+                out.append(
+                    'FEED_PAUSED_UNTIL must be like "2026-12-26 06:00", "indefinitely" or "off"'
+                )
         if self.database_url and ":6543/" in self.database_url.get_secret_value():
             out.append(
                 "DATABASE_URL points at Supabase's transaction pooler (port 6543); use the "
@@ -247,6 +253,8 @@ class Settings(BaseSettings):
         text = self.feed_paused_until.strip()
         if text.lower() == "off":
             return None
+        if text.lower() == "indefinitely":
+            return PAUSED_INDEFINITELY
         local = datetime.strptime(text, "%Y-%m-%d %H:%M")
         return local.replace(tzinfo=ZoneInfo(self.alert_timezone)).astimezone(UTC)
 

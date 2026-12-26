@@ -82,7 +82,9 @@ TUNABLE: dict[str, Tunable] = {
     "x_retention_days": _t("x", "admin", "Days to keep X post text"),
     # Delivery (admin: these decide whether and where alerts go)
     "feed_paused_until": _t(
-        "delivery", "admin", 'Feed paused until (like 2026-12-26 06:00, alert time zone; or "off")'
+        "delivery",
+        "admin",
+        'Feed paused until (like 2026-12-26 06:00, alert time zone; "indefinitely"; or "off")',
     ),
     "dry_run": _t("delivery", "admin", "Dry run (send nothing)"),
     "notifications_enabled": _t("delivery", "admin", "Notifications on"),

@@ -90,3 +90,17 @@ def test_dashboard_shows_the_pause_and_off_ends_it(web):
     overrides.set_value(web.conn, web.settings, "feed_paused_until", "off", "matt")
     web.conn.commit()
     assert "Feed paused until" not in web.client.get("/").text
+
+
+def test_indefinite_pause_never_ends(run_at, monkeypatch):
+    monkeypatch.setenv("FEED_PAUSED_UNTIL", "indefinitely")
+    result, calls = run_at(datetime(2030, 1, 1, tzinfo=UTC))
+    assert result.exit_code == 0, result.output
+    assert "Feed paused indefinitely." in result.output and calls == []
+
+
+def test_dashboard_shows_an_indefinite_pause(web):
+    overrides.set_value(web.conn, web.settings, "feed_paused_until", "indefinitely", "matt")
+    web.conn.commit()
+    sign_in(web, MATT)
+    assert "Feed paused indefinitely" in web.client.get("/").text
