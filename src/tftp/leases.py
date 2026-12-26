@@ -111,7 +111,10 @@ def release_failure(
 def backoff_delay(failures: int, interval_min: int, rng: random.Random | None = None) -> timedelta:
     """interval * 2^(failures-1), capped at MAX_BACKOFF, with +/-20% jitter."""
     rng = rng or random.Random()  # noqa: S311 - jitter, not cryptography
-    base = timedelta(minutes=interval_min) * (2 ** max(0, failures - 1))
+    # Limit the exponent first: a source failing for weeks would overflow timedelta
+    # before the cap applies, and that crashed the whole run (Dec 2026).
+    doublings = min(max(0, failures - 1), 10)
+    base = timedelta(minutes=interval_min) * 2**doublings
     base = min(base, MAX_BACKOFF)
     return base * rng.uniform(0.8, 1.2)
 

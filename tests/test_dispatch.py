@@ -36,6 +36,12 @@ def test_backoff_grows_and_caps():
     assert d20 <= leases.MAX_BACKOFF * 1.2
 
 
+def test_backoff_stays_capped_after_very_many_failures():
+    for failures in (31, 2000):
+        delay = leases.backoff_delay(failures, 1440)
+        assert leases.MAX_BACKOFF * 0.8 <= delay <= leases.MAX_BACKOFF * 1.2
+
+
 @pytest.mark.db
 def test_leases_are_exclusive(conn):
     _seed(conn, n=3)
