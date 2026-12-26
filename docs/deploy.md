@@ -104,9 +104,10 @@ Alerts sent before feedback was on get buttons added automatically. Review it wi
    in `config/sources.yaml`, then `X_API_ENABLED=true`.
 
 To pause the whole feed, an admin sets "Feed paused until" on the dashboard's Settings
-page (`FEED_PAUSED_UNTIL`, e.g. `2026-12-26 06:00` in `ALERT_TIMEZONE`, or `off`). Paused
+page (`FEED_PAUSED_UNTIL`, e.g. `2026-12-26 06:00` in `ALERT_TIMEZONE`, `indefinitely`, or
+`off`). Paused
 runs fetch, score and send nothing and spend nothing; the X text purge and staff feedback
-keep running, and the feed resumes by itself. Saving `off` resumes it early.
+keep running, and a dated pause ends by itself. Saving `off` resumes it early.
 
 To stop alerts at any time, run `tftp alerts pause`, or set `NOTIFICATIONS_ENABLED=false`
 in Railway. To stop everything, remove the Cron
